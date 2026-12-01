@@ -1,0 +1,242 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PTQĐ project (internal)",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/internal/v1"
+    }
+  ],
+  "paths": {
+    "/projects/{p}/membership": {
+      "get": {
+        "summary": "UC11–12 – Kiểm tra quyền nhập",
+        "x-table": "3.49",
+        "x-permission": "DRS identity + user context",
+        "x-request": "?employeeId",
+        "x-response": "{membershipId,active}",
+        "x-errors": "403 không tham gia",
+        "security": [
+          {
+            "ServiceKey": [],
+            "ServiceName": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{membershipId,active}"
+          }
+        }
+      }
+    },
+    "/projects/{p}/imports/validate": {
+      "post": {
+        "summary": "UC12 – Kiểm tra ứng viên và dữ liệu",
+        "x-table": "3.50",
+        "x-permission": "DRS identity + actor",
+        "x-request": "{actorId,batchId,revision,rows}",
+        "x-response": "{issues,validRows}",
+        "x-errors": "403 scope; 422 định danh thiếu",
+        "security": [
+          {
+            "ServiceKey": [],
+            "ServiceName": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{issues,validRows}"
+          }
+        }
+      }
+    },
+    "/projects/{p}/imports/commit": {
+      "post": {
+        "summary": "UC12 – Ghi dữ liệu chính thức",
+        "x-table": "3.51",
+        "x-permission": "DRS identity + actor",
+        "x-request": "{actorId,batchId,revision,rows}; Idempotency-Key",
+        "x-response": "{receiptId,createdCitizens,createdParcels,assignedCount}",
+        "x-errors": "409 xung đột/đã thuộc người khác; 422 sai dữ liệu",
+        "security": [
+          {
+            "ServiceKey": [],
+            "ServiceName": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{receiptId,createdCitizens,createdParcels,assignedCount}"
+          },
+          "201": {
+            "description": "{receiptId,createdCitizens,createdParcels,assignedCount}"
+          }
+        }
+      }
+    },
+    "/progress/overdue": {
+      "get": {
+        "summary": "UC20 – Lấy bước hết hạn chưa đạt",
+        "x-table": "3.52",
+        "x-permission": "DRS identity",
+        "x-request": "?asOf",
+        "x-response": "{asOf,items:[{scheduleId,stepNo,scope,employeeId,green,total,target,overdue}]}",
+        "x-errors": "422 chỉ tiêu chưa chốt; 503 nguồn lỗi",
+        "security": [
+          {
+            "ServiceKey": [],
+            "ServiceName": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "{asOf,items:[{scheduleId,stepNo,scope,employeeId,green,total,target,overdue}]}"
+          }
+        }
+      }
+    },
+    "/progress/weekly-snapshot": {
+      "get": {
+        "summary": "UC21 – Tổng hợp dữ liệu kỳ tuần",
+        "x-table": "3.53",
+        "x-permission": "DRS identity",
+        "x-request": "?periodStart&periodEnd&cutoff",
+        "x-response": "{asOf,formulaStatus,projects:[{projectId,members,steps,progress,overdue,unfinished}]}",
+        "x-errors": "422 kỳ sai; 503 nguồn lỗi",
+        "security": [
+          {
+            "ServiceKey": [],
+            "ServiceName": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "{asOf,formulaStatus,projects:[{projectId,members,steps,progress,overdue,unfinished}]}"
+          }
+        }
+      }
+    },
+    "/employees/{id}/active-work": {
+      "get": {
+        "summary": "UC07 – Kiểm tra phần việc trước vô hiệu",
+        "x-table": "3.54",
+        "x-permission": "Auth identity",
+        "x-request": "Không body",
+        "x-response": "{activeMembershipCount,activeAssignmentCount}",
+        "x-errors": "503 không kiểm tra được",
+        "security": [
+          {
+            "ServiceKey": [],
+            "ServiceName": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{activeMembershipCount,activeAssignmentCount}"
+          }
+        }
+      }
+    },
+    "/employees/{id}/deactivation-check": {
+      "post": {
+        "summary": "Kiểm tra phần việc và khóa thao tác ghi trước vô hiệu hóa",
+        "x-permission": "Auth identity",
+        "x-request": "—",
+        "x-response": "{canDeactivate}",
+        "security": [
+          {
+            "ServiceKey": [],
+            "ServiceName": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{canDeactivate}"
+          },
+          "403": {
+            "description": "Sai quyền"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Xung đột"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "ServiceKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Service-Key"
+      },
+      "ServiceName": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Service-Name"
+      }
+    }
+  }
+}

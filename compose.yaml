@@ -1,0 +1,124 @@
+name: ptqd-land
+
+x-java: &java
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "/usr/local/bin/ptqd-health"]
+    interval: 5s
+    timeout: 4s
+    retries: 12
+    start_period: 35s
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ptqd_local
+      POSTGRES_PASSWORD: ${PG_SUPER_PASSWORD:?Pass the Docker environment file}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Missing auth DB password}
+      PROJECT_DB_PASSWORD: ${PROJECT_DB_PASSWORD:?Missing project DB password}
+      DRS_DB_PASSWORD: ${DRS_DB_PASSWORD:?Missing DRS DB password}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./ops/docker/init.sql:/docker-entrypoint-initdb.d/01-ptqd.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ptqd_local", "-d", "postgres"]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+      start_period: 15s
+
+  auth:
+    <<: *java
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      args:
+        JAR: services/auth-service/target/auth-service-1.0.0.jar
+    environment:
+      HEALTH_PORT: 8081
+      AUTH_BIND_ADDRESS: 0.0.0.0
+      AUTH_DB_URL: jdbc:postgresql://postgres:5432/ptqd_auth
+      AUTH_DB_USER: ptqd_auth
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      PROJECT_URL: http://project:8082
+      JWT_SECRET: ${JWT_SECRET:?Missing JWT signing key}
+      AUTH_SERVICE_KEY: ${AUTH_SERVICE_KEY:?Missing Auth service key}
+      PROJECT_SERVICE_KEY: ${PROJECT_SERVICE_KEY:?Missing Project service key}
+      DRS_SERVICE_KEY: ${DRS_SERVICE_KEY:?Missing DRS service key}
+      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY:?Missing Gateway service key}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD}
+      BOOTSTRAP_DIRECTOR_USERNAME: ${BOOTSTRAP_DIRECTOR_USERNAME}
+      BOOTSTRAP_DIRECTOR_PASSWORD: ${BOOTSTRAP_DIRECTOR_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  project:
+    <<: *java
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      args:
+        JAR: services/project-service/target/project-service-1.0.0.jar
+    environment:
+      HEALTH_PORT: 8082
+      PROJECT_BIND_ADDRESS: 0.0.0.0
+      PROJECT_DB_URL: jdbc:postgresql://postgres:5432/ptqd_project
+      PROJECT_DB_USER: ptqd_project
+      PROJECT_DB_PASSWORD: ${PROJECT_DB_PASSWORD}
+      AUTH_URL: http://auth:8081
+      AUTH_SERVICE_KEY: ${AUTH_SERVICE_KEY}
+      PROJECT_SERVICE_KEY: ${PROJECT_SERVICE_KEY}
+      DRS_SERVICE_KEY: ${DRS_SERVICE_KEY}
+    depends_on:
+      auth:
+        condition: service_healthy
+
+  drs:
+    <<: *java
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      args:
+        JAR: services/document-report-service/target/document-report-service-1.0.0.jar
+    environment:
+      HEALTH_PORT: 8083
+      DRS_BIND_ADDRESS: 0.0.0.0
+      DRS_DB_URL: jdbc:postgresql://postgres:5432/ptqd_drs
+      DRS_DB_USER: ptqd_drs
+      DRS_DB_PASSWORD: ${DRS_DB_PASSWORD}
+      DRS_SERVICE_KEY: ${DRS_SERVICE_KEY}
+      AUTH_URL: http://auth:8081
+      PROJECT_URL: http://project:8082
+      DRS_FILES: /var/lib/ptqd/imports
+    volumes:
+      - ./work/docker/imports:/var/lib/ptqd/imports
+    depends_on:
+      project:
+        condition: service_healthy
+
+  gateway:
+    <<: *java
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      args:
+        JAR: gateway/target/gateway-1.0.0.jar
+    environment:
+      HEALTH_PORT: 8080
+      GATEWAY_BIND_ADDRESS: 0.0.0.0
+      JWT_SECRET: ${JWT_SECRET}
+      AUTH_URL: http://auth:8081
+      PROJECT_URL: http://project:8082
+      DRS_URL: http://drs:8083
+    ports:
+      - "127.0.0.1:${PTQD_GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      drs:
+        condition: service_healthy
+
+volumes:
+  pgdata:

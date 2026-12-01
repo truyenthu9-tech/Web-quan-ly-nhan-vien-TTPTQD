@@ -1,0 +1,708 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PTQĐ project (public)",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {
+    "/projects/candidates": {
+      "get": {
+        "summary": "UC09,UC10 – Tìm dự án trùng/đã có Q02",
+        "x-table": "3.34",
+        "x-permission": "EMPLOYEE",
+        "x-request": "?documentRef&name",
+        "x-response": "items[{projectId,name,documentRef,matchReason,joined}]",
+        "x-errors": "422 không đủ tiêu chí; không lộ danh sách người dân",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "items[{projectId,name,documentRef,matchReason,joined}]"
+          }
+        }
+      }
+    },
+    "/projects": {
+      "post": {
+        "summary": "UC09 – Tạo dự án và membership",
+        "x-table": "3.35",
+        "x-permission": "EMPLOYEE",
+        "x-request": "{name,documentRef?,identityKey?,assignedTarget?}; Idempotency-Key",
+        "x-response": "{projectId,membershipId,version}",
+        "x-errors": "409 trùng/xung đột; 422 định danh chưa đủ Q02",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "{projectId,membershipId,version}"
+          }
+        }
+      },
+      "get": {
+        "summary": "UC08,UC15 – Danh sách dự án",
+        "x-table": "3.37",
+        "x-permission": "EMPLOYEE scope self; DIRECTOR theo nhân viên",
+        "x-request": "?employeeId (DIRECTOR)&page&size&history",
+        "x-response": "items[{id,name,membershipId,scheduleStatus,progress,formulaStatus}], phân trang",
+        "x-errors": "403 truy vấn scope sai",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "items[{id,name,membershipId,scheduleStatus,progress,formulaStatus}], phân trang"
+          }
+        }
+      }
+    },
+    "/projects/{p}/memberships/self": {
+      "post": {
+        "summary": "UC10 – Tham gia dự án sau offline",
+        "x-table": "3.36",
+        "x-permission": "EMPLOYEE; Q02",
+        "x-request": "{assignedTarget?,confirmationRef?}",
+        "x-response": "{membershipId,projectId,employeeId}",
+        "x-errors": "403 không đủ căn cứ; 409 xung đột",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{membershipId,projectId,employeeId}"
+          },
+          "201": {
+            "description": "{membershipId,projectId,employeeId}"
+          }
+        }
+      }
+    },
+    "/projects/{p}/steps": {
+      "get": {
+        "summary": "UC15 – Xem 12 bước và tiến độ",
+        "x-table": "3.38",
+        "x-permission": "DIRECTOR, EMPLOYEE theo scope",
+        "x-request": "?employeeId (DIRECTOR)",
+        "x-response": "{projectId,scope,formulaStatus,projectProgress,steps[12]:{stepNo,start,end,accessible,overdue,green,total,percent,color}}",
+        "x-errors": "404 ngoài scope; chưa duyệt trả lịch chờ, không mở step",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{projectId,scope,formulaStatus,projectProgress,steps[12]:{stepNo,start,end,accessible,overdue,green,total,percent,color}}"
+          }
+        }
+      }
+    },
+    "/projects/{p}/steps/{n}/citizens": {
+      "get": {
+        "summary": "UC16 – Xem người dân và kết quả đúng bước",
+        "x-table": "3.39",
+        "x-permission": "DIRECTOR, EMPLOYEE theo scope",
+        "x-request": "?employeeId (DIRECTOR)&page&size&search&status",
+        "x-response": "items[{projectCitizenId,fullName,address,parcelCount,totalAreaM2,areaIncomplete,status,note,resultVersion}], phân trang",
+        "x-errors": "403 bước chưa tới; 404 ngoài scope; 400 n ngoài 1–12",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "items[{projectCitizenId,fullName,address,parcelCount,totalAreaM2,areaIncomplete,status,note,resultVersion}], phân trang"
+          }
+        }
+      }
+    },
+    "/projects/{p}/citizens/{pc}/parcels": {
+      "get": {
+        "summary": "UC16 – Chi tiết thửa đất",
+        "x-table": "3.40",
+        "x-permission": "DIRECTOR, EMPLOYEE theo scope",
+        "x-request": "?stepNo&employeeId (DIRECTOR)",
+        "x-response": "items[{id,parcelNo,mapSheet,areaM2,landUse,crops,characteristics}]",
+        "x-errors": "403/404 ngoài phạm vi hoặc bước chưa đến",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pc",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "items[{id,parcelNo,mapSheet,areaM2,landUse,crops,characteristics}]"
+          }
+        }
+      }
+    },
+    "/projects/{p}/schedule-draft": {
+      "put": {
+        "summary": "UC13 – Lưu lịch nháp",
+        "x-table": "3.41",
+        "x-permission": "EMPLOYEE; scope Q03",
+        "x-request": "{scheduleId?,version?,steps:[{stepNo,startsAt,endsAt} x12]}",
+        "x-response": "{scheduleId,revision,version,status:DRAFT}",
+        "x-errors": "422 thiếu/sai mốc; 409 đã gửi/duyệt",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{scheduleId,revision,version,status:DRAFT}"
+          },
+          "201": {
+            "description": "{scheduleId,revision,version,status:DRAFT}"
+          }
+        }
+      },
+      "get": {
+        "summary": "Mở lại lịch của dự án",
+        "x-permission": "EMPLOYEE người tạo",
+        "x-request": "—",
+        "x-response": "{scheduleId,projectId,revision,status,version,steps,rejectionReason?}",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{scheduleId,projectId,revision,status,version,steps,rejectionReason?}"
+          },
+          "403": {
+            "description": "Sai quyền"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Xung đột"
+          }
+        }
+      }
+    },
+    "/schedules/{s}/submit": {
+      "post": {
+        "summary": "UC13 – Gửi lịch duyệt",
+        "x-table": "3.42",
+        "x-permission": "EMPLOYEE trong scope",
+        "x-request": "{version}",
+        "x-response": "{scheduleId,status:SUBMITTED,version}",
+        "x-errors": "422 thiếu 12 bước; 409 version/trạng thái sai",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "s",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{scheduleId,status:SUBMITTED,version}"
+          }
+        }
+      }
+    },
+    "/schedules": {
+      "get": {
+        "summary": "UC14 – Danh sách lịch chờ duyệt",
+        "x-table": "3.43",
+        "x-permission": "DIRECTOR",
+        "x-request": "?status=SUBMITTED&page&size",
+        "x-response": "items[{scheduleId,projectId,scope,submittedAt,version}], phân trang",
+        "x-errors": "403 sai role",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "items[{scheduleId,projectId,scope,submittedAt,version}], phân trang"
+          }
+        }
+      }
+    },
+    "/schedules/{s}": {
+      "get": {
+        "summary": "UC14 – Xem bản lịch cụ thể",
+        "x-table": "3.44",
+        "x-permission": "DIRECTOR; EMPLOYEE scope self",
+        "x-request": "Không body",
+        "x-response": "{scheduleId,projectId,scope,revision,status,version,steps,approvedBy?,approvedAt?}",
+        "x-errors": "404 ngoài scope",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "s",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{scheduleId,projectId,scope,revision,status,version,steps,approvedBy?,approvedAt?}"
+          }
+        }
+      }
+    },
+    "/schedules/{s}/approve": {
+      "post": {
+        "summary": "UC14 – Duyệt đúng phiên bản",
+        "x-table": "3.45",
+        "x-permission": "DIRECTOR",
+        "x-request": "{version}",
+        "x-response": "{scheduleId,status:APPROVED,approvedAt,version}",
+        "x-errors": "409 đã duyệt/phiên bản khác; 422 lịch không hợp lệ",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "s",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{scheduleId,status:APPROVED,approvedAt,version}"
+          }
+        }
+      }
+    },
+    "/projects/{p}/steps/{n}/citizens/{pc}/result": {
+      "put": {
+        "summary": "UC17 – Cập nhật kết quả đúng bước",
+        "x-table": "3.46",
+        "x-permission": "EMPLOYEE chịu trách nhiệm",
+        "x-request": "{status:GRAY/GREEN/RED,note?,version} (0 nếu chưa có)",
+        "x-response": "{projectCitizenId,stepNo,status,note,version,progress:{green,total,percent}}",
+        "x-errors": "403 sai scope/chưa bắt đầu; 422 đỏ thiếu ghi chú; 409 version cũ",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pc",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{projectCitizenId,stepNo,status,note,version,progress:{green,total,percent}}"
+          }
+        }
+      }
+    },
+    "/statistics/employees": {
+      "get": {
+        "summary": "UC18 – Thống kê và lịch sử nhân viên",
+        "x-table": "3.47",
+        "x-permission": "DIRECTOR",
+        "x-request": "?employeeId&from&to&page&size",
+        "x-response": "{definitionStatus,asOf,items:[{employeeId,projectCount,completionRate?,results,history?}]}",
+        "x-errors": "422 bộ lọc sai; công thức chưa chốt trả null",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "{definitionStatus,asOf,items:[{employeeId,projectCount,completionRate?,results,history?}]}"
+          }
+        }
+      }
+    },
+    "/statistics/projects": {
+      "get": {
+        "summary": "UC19 – Thống kê dự án và xếp hạng",
+        "x-table": "3.48",
+        "x-permission": "DIRECTOR",
+        "x-request": "?projectId&from&to&page&size",
+        "x-response": "{definitionStatus,asOf,items:[{projectId,progress?,successLeaders?,rateLeaders?,counts}]}",
+        "x-errors": "422 bộ lọc sai; Q06–08 chưa chốt không xếp hạng chính thức",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "{definitionStatus,asOf,items:[{projectId,progress?,successLeaders?,rateLeaders?,counts}]}"
+          }
+        }
+      }
+    },
+    "/projects/{p}/memberships": {
+      "get": {
+        "summary": "Danh sách thành viên dự án",
+        "x-permission": "DIRECTOR",
+        "x-request": "?page&size",
+        "x-response": "{items,page,size,total}",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{items,page,size,total}"
+          },
+          "403": {
+            "description": "Sai quyền"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Xung đột"
+          }
+        }
+      }
+    },
+    "/projects/{p}/memberships/{m}/confirm": {
+      "post": {
+        "summary": "Ghi nhận xác nhận thành viên",
+        "x-permission": "DIRECTOR",
+        "x-request": "—",
+        "x-response": "{membershipId,confirmed}",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "m",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{membershipId,confirmed}"
+          },
+          "403": {
+            "description": "Sai quyền"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Xung đột"
+          }
+        }
+      }
+    },
+    "/schedules/{s}/reject": {
+      "post": {
+        "summary": "Từ chối lịch kèm lý do",
+        "x-permission": "DIRECTOR",
+        "x-request": "{version,reason}",
+        "x-response": "{scheduleId,status,version,rejectionReason}",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "s",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{scheduleId,status,version,rejectionReason}"
+          },
+          "403": {
+            "description": "Sai quyền"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Xung đột"
+          }
+        }
+      }
+    },
+    "/projects/{p}/citizens/{pc}/transfer": {
+      "post": {
+        "summary": "Chuyển giao trách nhiệm",
+        "x-permission": "DIRECTOR",
+        "x-request": "{fromMembershipId,toMembershipId}",
+        "x-response": "{projectCitizenId,membershipId}",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pc",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{projectCitizenId,membershipId}"
+          },
+          "403": {
+            "description": "Sai quyền"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Xung đột"
+          }
+        }
+      }
+    },
+    "/projects/{p}/assignments": {
+      "get": {
+        "summary": "Xem phần việc hiện hành để chuyển giao",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "x-permission": "DIRECTOR",
+        "x-response": "{items:[{projectCitizenId,membershipId,fullName,identityKey,completed}],page,size,total}",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách phần việc"
+          },
+          "403": {
+            "description": "Sai quyền"
+          },
+          "404": {
+            "description": "Ngoài phạm vi"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "ServiceKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Service-Key"
+      }
+    }
+  }
+}

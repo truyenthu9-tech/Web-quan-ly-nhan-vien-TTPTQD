@@ -1,0 +1,12 @@
+**
+!gateway/
+!gateway/target/
+!gateway/target/*.jar
+!services/
+!services/*/
+!services/*/target/
+!services/*/target/*.jar
+!ops/
+!ops/docker/
+!ops/docker/Dockerfile
+!ops/docker/health.sh

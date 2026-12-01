@@ -1,0 +1,17 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Project citizen management", "version": "1.0.0" },
+  "paths": {
+    "/api/v1/projects/{p}/citizens": {
+      "parameters": [{"name":"p","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+      "get": {"summary":"List all current project citizens for project members and directors","responses":{"200":{"description":"Paginated items with projectCitizenId, version, fullName, identityKey, address, employeeId, editable, parcelCount, completed"}}},
+      "post": {"summary":"Create citizen assigned to current employee; Idempotency-Key required","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Profile"}}}},"responses":{"200":{"description":"projectCitizenId"},"409":{"description":"Duplicate identity or conflicting request key"}}}
+    },
+    "/api/v1/projects/{p}/citizens/{id}": {
+      "parameters": [{"name":"p","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+      "put": {"summary":"Update project profile, current assigned employee only","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Profile"}}}},"responses":{"200":{"description":"projectCitizenId and next version"},"409":{"description":"Stale version or duplicate project identity"}}},
+      "delete": {"summary":"End assignment while retaining results and history","parameters":[{"name":"version","in":"query","required":true,"schema":{"type":"integer","format":"int64"}}],"responses":{"204":{"description":"Removed from current population"},"409":{"description":"Stale version"}}}
+    }
+  },
+  "components": {"schemas":{"Profile":{"type":"object","required":["fullName"],"properties":{"fullName":{"type":"string","maxLength":200},"identityKey":{"type":"string","maxLength":200,"nullable":true},"address":{"type":"string","maxLength":2000,"nullable":true},"version":{"type":"integer","format":"int64","minimum":0}}}}}
+}
