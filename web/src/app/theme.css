@@ -1,0 +1,300 @@
+@layer tokens {
+  :root {
+    --font: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-display: "Bricolage Grotesque", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+
+    --r-xs: 8px;
+    --r-sm: 11px;
+    --r: 14px;
+    --r-lg: 20px;
+    --r-xl: 26px;
+    --radius: 26px;
+    --control-radius: 12px;
+    --gap: 16px;
+    --pad: 20px;
+    --gutter: clamp(20px, 3.2vw, 60px);
+    --side-gap: 24px;
+
+    /* Cool base (default: sapphire / cobalt) */
+    --tint: 246 249 255;
+    --shade: 22 38 92;
+    --smoke: 10 16 42;
+    --chrome: 10 18 50;
+    --chrome-ink: 242 246 255;
+
+    --ink-d: #0e1631;
+    --ink2-d: #333e5d;
+    --muted-d: #55607d;
+    --faint-d: #8c96af;
+
+    --ink-l: #eef2ff;
+    --ink2-l: #cdd5ec;
+    --muted-l: #9ba7c7;
+    --faint-l: #66708f;
+
+    /* Semantic */
+    --good: #0ca30c;
+    --warn: #d98806;
+    --serious: #ec835a;
+    --bad: #d03b3b;
+
+    /* Wallpaper default: Sapphire */
+    --base1: #060d2e;
+    --base2: #142a78;
+    --c1: #3d6dff;
+    --c2: #8fb0ff;
+    --c3: #1b3bb5;
+    --c4: #6fd3ff;
+    --bar: rgb(var(--chrome) / 0.44);
+  }
+
+  /* Warm base for Ember, Blush, Citrus */
+  :root[data-bg="ember"],
+  :root[data-bg="blush"],
+  :root[data-bg="citrus"] {
+    --tint: 255 250 246;
+    --shade: 80 45 20;
+    --smoke: 26 18 14;
+    --chrome: 28 20 16;
+    --chrome-ink: 251 244 236;
+
+    --ink-d: #1c1511;
+    --ink2-d: #44392f;
+    --muted-d: #66584d;
+    --faint-d: #9c8c80;
+
+    --ink-l: #f8f0e8;
+    --ink2-l: #dccfc3;
+    --muted-l: #b3a597;
+    --faint-l: #7a6c61;
+  }
+
+  :root[data-bg="ember"] {
+    --base1: #140806;
+    --base2: #2e120c;
+    --c1: #ff5a1f;
+    --c2: #a3122d;
+    --c3: #ffae42;
+    --c4: #134a50;
+  }
+
+  :root[data-bg="cobalt"] {
+    --base1: #040824;
+    --base2: #0c1d63;
+    --c1: #2f62f0;
+    --c2: #ff6a2b;
+    --c3: #1a2f99;
+    --c4: #ff9f6e;
+  }
+
+  :root[data-bg="blush"] {
+    --base1: #f0cfc6;
+    --base2: #fbece6;
+    --c1: #ffad8f;
+    --c2: #e889ad;
+    --c3: #c3a3ff;
+    --c4: #ffd7a1;
+    --bar: #301e169e;
+  }
+
+  :root[data-bg="citrus"] {
+    --base1: #efe0b8;
+    --base2: #fbf5e2;
+    --c1: #ffcc4d;
+    --c2: #ff9455;
+    --c3: #b5d870;
+    --c4: #fff0b0;
+    --bar: #301e169e;
+  }
+
+  /* Frost (Light Glass) */
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --ink: var(--ink-d);
+    --ink2: var(--ink2-d);
+    --muted: var(--muted-d);
+    --faint: var(--faint-d);
+    --subtle: rgb(var(--shade) / 0.08);
+    --canvas: transparent;
+    --panel: rgb(var(--tint) / 0.42);
+    --surface: rgb(var(--tint) / 0.62);
+    --surface-2: rgb(var(--tint) / 0.78);
+    --surface-hover: rgb(var(--tint) / 0.88);
+    --sheet: rgb(var(--tint) / 0.97);
+    --edge: #ffffffa6;
+    --sheen: #ffffff52;
+    --line: rgb(var(--shade) / 0.14);
+    --field: rgb(var(--shade) / 0.24);
+    --shadow: inset 0 1px 0 #ffffff7a, 0 18px 40px -24px rgb(var(--chrome) / 0.45);
+    --shadow-lg: inset 0 1px 0 #ffffff8c, 0 30px 80px -24px rgb(var(--chrome) / 0.62);
+    --table-head: rgb(var(--tint) / 0.52);
+    --row-hover: rgb(var(--tint) / 0.56);
+    --green: #0d7a47;
+    --green-pale: rgb(16 185 129 / 0.16);
+    --amber: #8a5108;
+    --amber-pale: rgb(245 158 11 / 0.18);
+    --red: #b42336;
+    --red-pale: rgb(239 68 68 / 0.14);
+    --blue-pale: color-mix(in oklab, var(--brand) 14%, rgb(var(--tint) / 0.8));
+  }
+
+  :root[data-theme="light"][data-bg="blush"],
+  :root[data-theme="light"][data-bg="citrus"] {
+    --panel: rgb(var(--tint) / 0.34);
+    --surface: rgb(var(--tint) / 0.54);
+  }
+
+  /* Smoke (Dark Glass) */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ink: var(--ink-l);
+    --ink2: var(--ink2-l);
+    --muted: var(--muted-l);
+    --faint: var(--faint-l);
+    --subtle: rgb(255 255 255 / 0.08);
+    --canvas: transparent;
+    --panel: rgb(var(--smoke) / 0.44);
+    --surface: rgb(var(--smoke) / 0.54);
+    --surface-2: rgb(var(--smoke) / 0.72);
+    --surface-hover: rgb(255 255 255 / 0.1);
+    --sheet: rgb(var(--smoke) / 0.96);
+    --edge: #ffffff24;
+    --sheen: #ffffff10;
+    --line: rgb(255 255 255 / 0.12);
+    --field: rgb(255 255 255 / 0.22);
+    --shadow: inset 0 1px 0 #ffffff12, 0 18px 40px -24px #000000b8;
+    --shadow-lg: inset 0 1px 0 #ffffff1a, 0 30px 80px -20px #000000e0;
+    --table-head: rgb(255 255 255 / 0.05);
+    --row-hover: rgb(255 255 255 / 0.06);
+    --green: #4ade80;
+    --green-pale: rgb(34 197 94 / 0.18);
+    --amber: #fbbf24;
+    --amber-pale: rgb(245 158 11 / 0.18);
+    --red: #fb7185;
+    --red-pale: rgb(244 63 94 / 0.18);
+    --blue-pale: color-mix(in oklab, var(--brand) 24%, transparent);
+  }
+
+  /* Accents */
+  :root[data-accent="cobalt"][data-theme="light"] {
+    --brand: #2d63f0; --brand-dark: #1d47b8; --brand-text: #1d47b8; --on-brand: #ffffff;
+  }
+  :root[data-accent="cobalt"][data-theme="dark"] {
+    --brand: #4a80ff; --brand-dark: #3569e6; --brand-text: #a9c2ff; --on-brand: #ffffff;
+  }
+
+  :root[data-accent="ember"][data-theme="light"] {
+    --brand: #e8531b; --brand-dark: #b83d0f; --brand-text: #a83a0c; --on-brand: #ffffff;
+  }
+  :root[data-accent="ember"][data-theme="dark"] {
+    --brand: #f2622a; --brand-dark: #d94e18; --brand-text: #ffa07a; --on-brand: #ffffff;
+  }
+
+  :root[data-accent="rose"][data-theme="light"] {
+    --brand: #d6335c; --brand-dark: #a51f45; --brand-text: #a51f45; --on-brand: #ffffff;
+  }
+  :root[data-accent="rose"][data-theme="dark"] {
+    --brand: #e4496f; --brand-dark: #c9345a; --brand-text: #ff9fb7; --on-brand: #ffffff;
+  }
+
+  :root[data-accent="saffron"][data-theme="light"] {
+    --brand: #e39a0e; --brand-dark: #b97a06; --brand-text: #7d4f00; --on-brand: #1f1404;
+  }
+  :root[data-accent="saffron"][data-theme="dark"] {
+    --brand: #eba52a; --brand-dark: #d18d14; --brand-text: #f7cd70; --on-brand: #1f1404;
+  }
+
+  :root {
+    --blue: var(--brand);
+    --blue-dark: var(--brand-dark);
+  }
+
+  /* Density */
+  :root[data-density="compact"] {
+    font-size: 15px;
+    --gap: 12px;
+    --pad: 16px;
+  }
+
+  @media (min-width: 1100px) and (max-width: 1440px) {
+    :root:not([data-density="compact"]) { font-size: 15.5px; }
+  }
+
+  /* Reduced motion / Effects off */
+  :root[data-motion="off"] *,
+  :root[data-motion="off"] *::before,
+  :root[data-motion="off"] *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@layer wallpaper {
+  .wall {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    background: linear-gradient(160deg, var(--base1), var(--base2));
+    transition: background 0.5s ease;
+  }
+
+  .wall-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0.72;
+    will-change: transform;
+  }
+
+  .wall-orb--1 {
+    width: 70vmax;
+    height: 70vmax;
+    top: -24vmax;
+    left: -14vmax;
+    background: radial-gradient(circle, var(--c1), transparent 68%);
+    animation: orbFloat1 22s ease-in-out infinite alternate;
+  }
+
+  .wall-orb--2 {
+    width: 58vmax;
+    height: 58vmax;
+    top: -12vmax;
+    right: -16vmax;
+    background: radial-gradient(circle, var(--c2), transparent 68%);
+    animation: orbFloat2 26s ease-in-out infinite alternate;
+  }
+
+  .wall-orb--3 {
+    width: 64vmax;
+    height: 64vmax;
+    bottom: -26vmax;
+    left: 18vmax;
+    background: radial-gradient(circle, var(--c3), transparent 68%);
+    animation: orbFloat3 28s ease-in-out infinite alternate;
+  }
+
+  .wall-orb--4 {
+    width: 52vmax;
+    height: 52vmax;
+    bottom: -14vmax;
+    right: -10vmax;
+    background: radial-gradient(circle, var(--c4), transparent 68%);
+    animation: orbFloat1 24s ease-in-out infinite alternate-reverse;
+  }
+
+  @keyframes orbFloat1 {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(4vw, 3vh, 0) scale(1.06); }
+  }
+  @keyframes orbFloat2 {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(-4vw, 4vh, 0) scale(1.08); }
+  }
+  @keyframes orbFloat3 {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(3vw, -4vh, 0) scale(1.05); }
+  }
+}
+
