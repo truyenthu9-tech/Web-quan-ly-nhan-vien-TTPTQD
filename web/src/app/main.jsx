@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { api, current, setSession, subscribe } from '../api/client.js';
 import { ActionForm, Dialog, Field, Loading, roles } from '../components/ui.jsx';
 import { Icon } from '../components/icons.jsx';
+import { ThemeCustomizer, ThemeProvider, WallpaperBackdrop } from '../components/theme.jsx';
 import './app.css';
 import './director.css';
 
@@ -38,6 +39,7 @@ function Logo({ dark = false }) {
 function Login({ reason }) {
   const [visible, setVisible] = useState(false);
   return <main className="login">
+    <div className="login-tools"><ThemeCustomizer /></div>
     <div className="login-visual">
       <Logo dark />
       <div className="login-copy">
@@ -160,6 +162,7 @@ function Workspace({ user, rememberLogout }) {
         <button type="button" className="icon-button mobile-menu" aria-label="Mở điều hướng" onClick={() => setMobileOpen(true)}><Icon name="menu" /></button>
         <div className="breadcrumb"><span>Không gian làm việc</span><Icon name="chevron" size={15} /><strong>{label}</strong></div>
         <div className="topbar-date"><Icon name="calendar" size={17} /><time dateTime={now.toISOString()}>{currentTime.format(now)}</time></div>
+        <ThemeCustomizer />
         <div className="profile topbar-profile">{profile}</div>
       </header>
       <main ref={main} id="main-content" className="content" tabIndex={-1}>
@@ -175,9 +178,13 @@ function Workspace({ user, rememberLogout }) {
 function App() {
   const user = useSyncExternalStore(subscribe, current, current);
   const [logoutNote, setLogoutNote] = useState('');
-  return user && navigation[user.role]
-    ? <Workspace key={user.accountId} user={user} rememberLogout={setLogoutNote} />
-    : <Login reason={logoutNote} />;
+  return <ThemeProvider>
+    <WallpaperBackdrop />
+    {user && navigation[user.role]
+      ? <Workspace key={user.accountId} user={user} rememberLogout={setLogoutNote} />
+      : <Login reason={logoutNote} />}
+  </ThemeProvider>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);
+
