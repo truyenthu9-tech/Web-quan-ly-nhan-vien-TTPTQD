@@ -1,0 +1,17 @@
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /src
+COPY pom.xml ./
+COPY gateway/pom.xml gateway/pom.xml
+COPY services/auth-service/pom.xml services/auth-service/pom.xml
+COPY services/project-service/pom.xml services/project-service/pom.xml
+COPY services/document-report-service/pom.xml services/document-report-service/pom.xml
+COPY gateway/src gateway/src
+RUN mvn -B -ntp -f /src/pom.xml -pl :gateway -am -DskipTests package
+
+FROM eclipse-temurin:21-jre-jammy
+WORKDIR /app
+COPY --from=build /src/gateway/target/gateway-1.0.0.jar app.jar
+ENV JAVA_TOOL_OPTIONS="-Xms64m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:ActiveProcessorCount=1"
+USER 10001:10001
+EXPOSE 10000
+ENTRYPOINT ["java", "-jar", "app.jar"]
