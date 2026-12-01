@@ -163,12 +163,13 @@ function EmployeeStatistics({ items, names, asOf, onHistory }) {
       <div className="staff-statistics__grid">{visible.map(item => {
         const name = names[item.employeeId] || item.employeeId;
         const score = scores[item.employeeId] ?? { error: true };
+        const noLateSteps = !score.error && score.rate === 0;
         return <article className="staff-statistics__card" key={item.employeeId}>
           <div className="staff-statistics__person"><span className="avatar" aria-hidden="true">{name.slice(0, 2).toLocaleUpperCase('vi-VN')}</span>
             <div><h3>{name}</h3><small>{item.projectCount} dự án trong kỳ</small></div>
           </div>
           <div className="staff-statistics__summary">
-            <div className="staff-statistics__ring" style={{ '--late-rate': score?.rate ?? 0 }} role="img"
+            <div className={`staff-statistics__ring${noLateSteps ? ' staff-statistics__ring--good' : ''}`} style={{ '--late-rate': score?.rate ?? 0 }} role="img"
               aria-label={score?.error ? 'Chưa tải được dữ liệu bước chậm' : score?.rate == null ? 'Chưa có bước đến hạn để tính tỷ lệ chậm' : 'Tỷ lệ bước đang chậm ' + amount(score.rate)}>
               <span><strong>{score?.error || score?.rate == null ? '—' : amount(score.rate)}</strong><small>bước chậm</small></span>
             </div>

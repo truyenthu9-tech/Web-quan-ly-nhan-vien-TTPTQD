@@ -844,8 +844,10 @@
   .staff-statistics__person small { display: block; margin-top: 3px; }
   .staff-statistics__summary { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; }
   .staff-statistics__ring { --late-rate: 0; width: 138px; height: 138px; flex: none; display: grid; place-items: center; border-radius: 50%; background: conic-gradient(var(--red) calc(var(--late-rate) * 1%), var(--subtle) 0); }
+  .staff-statistics__ring--good { background: conic-gradient(var(--green) 100%, var(--subtle) 0); }
   .staff-statistics__ring > span { width: 112px; height: 112px; display: grid; align-content: center; justify-items: center; border-radius: 50%; background: var(--sheet); text-align: center; }
   .staff-statistics__ring strong { font-size: 1.65rem; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--red); }
+  .staff-statistics__ring--good strong { color: var(--green); }
   .staff-statistics__ring small { font-size: 0.75rem; }
   .staff-statistics__metrics { flex: 1 1 145px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .staff-statistics__metrics p { display: grid; align-content: start; gap: 2px; min-width: 0; }
