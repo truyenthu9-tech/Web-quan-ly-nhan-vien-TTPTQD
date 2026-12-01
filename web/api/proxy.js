@@ -8,7 +8,13 @@ export default async function handler(request, response) {
   }
 
   const incoming = new URL(request.url, 'http://localhost');
-  const target = new URL(incoming.pathname + incoming.search, backend);
+  const path = incoming.searchParams.get('path');
+  if (!path) {
+    response.status(400).json({ message: 'Thiếu đường dẫn API.' });
+    return;
+  }
+  incoming.searchParams.delete('path');
+  const target = new URL('/api/v1/' + path + incoming.search, backend);
   const headers = new Headers();
   for (const name of ['authorization', 'content-type', 'idempotency-key', 'x-request-id']) {
     const value = request.headers[name];
