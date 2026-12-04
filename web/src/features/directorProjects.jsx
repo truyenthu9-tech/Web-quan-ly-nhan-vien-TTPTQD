@@ -9,6 +9,20 @@ import ProjectCitizens from './citizens.jsx';
 
 const outcomes = { GRAY: 'Chưa xong', GREEN: 'Thành công', RED: 'Từ chối / vướng mắc' };
 const tones = { GREEN: 'success', RED: 'danger' };
+const stepNames = {
+  1: 'Tiếp nhận hồ sơ, xây dựng kế hoạch, ban hành kế hoạch',
+  2: 'Triển khai cơ chế bồi thường hỗ trợ',
+  3: 'Xác lập hồ sơ giải phóng mặt bằng',
+  4: 'Lập dự thảo phương án',
+  5: 'Công khai dự thảo phương án tại trụ sở UBND xã và nhà văn hoá thôn',
+  6: 'Họp kết thúc công khai dự thảo phương án',
+  7: 'Sau khi dân đồng ý Trình phê duyệt phương án',
+  8: 'UBND xã phê duyệt',
+  9: 'Mời công dân đến UBND xã nhận tiền đền bù',
+  10: 'Đề nghị ban hành quyết định thu hồi đất',
+  11: 'Bàn giao quyết định cho người có đất cần thu hồi',
+  12: 'Bàn giao mặt bằng cho chủ đầu tư',
+};
 const stepLabel = number => 'Bước ' + String(number).padStart(2, '0');
 const initials = name => name?.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase() || 'NV';
 
@@ -186,17 +200,21 @@ function Progress({ projectId, employeeId, director }) {
   if (!data) return <Loading>Đang tải tiến độ…</Loading>;
   return <>
     <Box title="Quy trình 12 bước" icon="map" actions={<Meter value={data.projectProgress} label="Tiến độ phạm vi đang xem" />}>
-      <div className="step-grid">{data.steps.map(item => <button type="button" className="step-card" key={item.stepNo}
+      <div className="step-list">{data.steps.map(item => <button type="button" className="step-row" key={item.stepNo}
         disabled={!item.accessible} aria-pressed={step === item.stepNo} onClick={() => {
           setStep(item.stepNo);
           requestAnimationFrame(() => citizenPanel.current?.scrollIntoView({ block: 'nearest' }));
         }}>
-        <strong className="step-number">{stepLabel(item.stepNo)}</strong>
+        <span className="step-main">
+          <strong className="step-number">
+            Bước {item.stepNo}{stepNames[item.stepNo] && ' : ' + stepNames[item.stepNo]}
+          </strong>
+          <small>{item.start || item.startsAt ? dateTime(item.start ?? item.startsAt) + ' → ' + dateTime(item.end ?? item.endsAt) : 'Chưa có thời gian hiệu lực'}</small>
+        </span>
         <Badge tone={tones[item.color] ?? (item.overdue ? 'warning' : 'neutral')}>
           {item.color === 'GREEN' ? 'Hoàn thành' : item.overdue ? 'Quá hạn' : item.accessible ? 'Đã mở' : 'Chưa mở'}
         </Badge>
         <Meter value={item.percent} label={'Tiến độ ' + stepLabel(item.stepNo)} tone={tones[item.color]} />
-        <small>{item.start || item.startsAt ? dateTime(item.start ?? item.startsAt) + ' → ' + dateTime(item.end ?? item.endsAt) : 'Chưa có thời gian hiệu lực'}</small>
       </button>)}</div>
     </Box>
     <ProjectCitizens projectId={projectId} director={director} onChanged={reload} />
