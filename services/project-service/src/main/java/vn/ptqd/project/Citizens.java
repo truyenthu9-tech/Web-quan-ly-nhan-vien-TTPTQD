@@ -89,7 +89,7 @@ class Citizens {
         s.db.update("INSERT INTO project_citizen(id,project_id,citizen_id,source_ref,profile) VALUES(?,?,?,'MANUAL',?::jsonb)",id,p,citizen,s.encode(profile));
         s.db.update("INSERT INTO assignment(project_id,project_citizen_id,membership_id,source_ref) VALUES(?,?,?,'MANUAL')",p,id,membership);
         s.audit(p,Actor.current().id(),"CITIZEN_CREATED","project_citizen",id);
-        return Map.of("projectCitizenId",id);
+        return Map.of("projectCitizenId",id,"version",1L);
     }
     private Map<String,Object> profile(Profile input) {
         Map<String,Object> value = new LinkedHashMap<>();

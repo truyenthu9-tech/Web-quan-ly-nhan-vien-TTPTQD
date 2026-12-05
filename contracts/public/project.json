@@ -140,7 +140,7 @@
         "x-table": "3.39",
         "x-permission": "DIRECTOR, EMPLOYEE theo scope",
         "x-request": "?employeeId (DIRECTOR)&page&size&search&status",
-        "x-response": "items[{projectCitizenId,fullName,address,parcelCount,totalAreaM2,areaIncomplete,status,note,resultVersion}], phân trang",
+        "x-response": "items[{projectCitizenId,fullName,address,parcelCount,totalAreaM2,areaIncomplete,status,note,resultVersion,rejectedStep? (EMPLOYEE)}], phân trang",
         "x-errors": "403 bước chưa tới; 404 ngoài scope; 400 n ngoài 1–12",
         "security": [
           {
@@ -167,7 +167,7 @@
         ],
         "responses": {
           "200": {
-            "description": "items[{projectCitizenId,fullName,address,parcelCount,totalAreaM2,areaIncomplete,status,note,resultVersion}], phân trang"
+            "description": "items[{projectCitizenId,fullName,address,parcelCount,totalAreaM2,areaIncomplete,status,note,resultVersion,rejectedStep? (EMPLOYEE)}], phân trang"
           }
         }
       }
@@ -177,7 +177,7 @@
         "summary": "UC16 – Chi tiết thửa đất",
         "x-table": "3.40",
         "x-permission": "DIRECTOR, EMPLOYEE theo scope",
-        "x-request": "?stepNo&employeeId (DIRECTOR)",
+        "x-request": "?stepNo&employeeId, bắt buộc với DIRECTOR và tùy chọn stepNo với EMPLOYEE",
         "x-response": "items[{id,parcelNo,mapSheet,areaM2,landUse,crops,characteristics}]",
         "x-errors": "403/404 ngoài phạm vi hoặc bước chưa đến",
         "security": [

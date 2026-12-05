@@ -815,8 +815,90 @@
 
   .review-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: start; }
   .row-actions { display: inline-flex; flex-wrap: nowrap; gap: 8px; align-items: center; white-space: nowrap; }
+  .employee-row-actions { flex-wrap: wrap; }
   .upload-area { padding: 16px; border: 1px dashed var(--brand); border-radius: var(--r); background: var(--blue-pale); }
   .upload-area .field { max-width: 620px; }
+  .inspect-panel {
+    display: grid;
+    gap: 14px;
+    padding: 16px;
+    border: 1px solid var(--edge);
+    border-radius: var(--r-lg);
+    background: linear-gradient(155deg, var(--sheen), transparent 44%), var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .inspect-sheet {
+    display: grid;
+    gap: 14px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    background: var(--surface-2);
+  }
+  .inspect-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .inspect-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: 10px;
+  }
+  .inspect-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    align-items: center;
+    padding: 10px 14px;
+    background: var(--subtle);
+    border-radius: var(--r);
+    border: 1px solid var(--line);
+  }
+  .inspect-ai-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding: 10px 14px;
+    border-radius: var(--r);
+    border: 1px solid color-mix(in oklab, var(--brand) 28%, var(--line));
+    background: var(--blue-pale);
+  }
+  .inspect-ai-note {
+    flex-basis: 100%;
+    color: var(--ink2);
+    line-height: 1.45;
+  }
+  .badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin-top: 4px;
+  }
+  .row-issue-detail {
+    display: block;
+    margin-top: 4px;
+    color: var(--red);
+    font-weight: 600;
+  }
+  .raw-source-list {
+    display: grid;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .step-nav-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
   .form-divider { padding-top: 17px; border-top: 1px solid var(--line); }
   .detail-block { border-left: 3px solid var(--brand); background: var(--blue-pale); padding: 12px 14px; border-radius: 0 12px 12px 0; }
   .range-form fieldset { display: flex; align-items: flex-end; flex-wrap: wrap; }
@@ -911,6 +993,7 @@
     .notice-row > form { grid-column: 2; }
     .staff-statistics__filters .field { max-width: none; flex-basis: 100%; }
     .staff-statistics__card { padding: 16px; }
+    .inspect-panel, .inspect-sheet { padding: 12px; }
   }
   @media (max-width: 400px) {
     .schedule-row { grid-template-columns: minmax(0, 1fr); }

@@ -5,7 +5,11 @@
     "/api/v1/projects/{p}/citizens": {
       "parameters": [{"name":"p","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
       "get": {"summary":"List all current project citizens for project members and directors","responses":{"200":{"description":"Paginated items with projectCitizenId, version, fullName, identityKey, address, employeeId, editable, parcelCount, completed"}}},
-      "post": {"summary":"Create citizen assigned to current employee; Idempotency-Key required","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Profile"}}}},"responses":{"200":{"description":"projectCitizenId"},"409":{"description":"Duplicate identity or conflicting request key"}}}
+      "post": {"summary":"Create citizen assigned to current employee; Idempotency-Key required","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Profile"}}}},"responses":{"200":{"description":"projectCitizenId and version"},"409":{"description":"Duplicate identity or conflicting request key"}}}
+    },
+    "/api/v1/projects/{p}/citizens/{id}/history": {
+      "parameters": [{"name":"p","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+      "get": {"summary":"List step result audit history for a project citizen","x-permission":"EMPLOYEE with an active assignment for this citizen","responses":{"200":{"description":"Items with stepNo, oldStatus, status, note, resultVersion, changedAt"}}}
     },
     "/api/v1/projects/{p}/citizens/{id}": {
       "parameters": [{"name":"p","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],

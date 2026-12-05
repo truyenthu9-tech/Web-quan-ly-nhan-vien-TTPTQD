@@ -34,6 +34,12 @@ class Jobs {
     JsonNode decode(String value){
         try{return json.readTree(value);}catch(Exception e){throw new IllegalStateException("Invalid stored JSON",e);}
     }
+    <T> T parse(String value,Class<T> type){
+        try{return json.readValue(value,type);}catch(Exception e){throw Remote.error(400,"Cấu hình trích xuất không hợp lệ");}
+    }
+    <T> T convert(JsonNode node,Class<T> type){
+        try{return json.treeToValue(node,type);}catch(Exception e){throw new IllegalStateException("Invalid stored options",e);}
+    }
     void add(String key,String type,Object payload){
         db.update("insert into job(id,job_key,job_type,payload,status) values(?,?,?,?::jsonb,'PENDING') on conflict(job_key) do nothing",UUID.randomUUID(),key,type,encode(payload));
     }
