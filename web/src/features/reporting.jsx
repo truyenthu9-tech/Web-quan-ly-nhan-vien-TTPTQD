@@ -1,4 +1,4 @@
-import React, { useReducer, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { api, params } from '../api/client.js';
 import { ActionForm, Badge, Box, Dialog, Empty, Feedback, Field, List, Loading, Meter, Segments, Table, Title,
   amount, dateTime, useDetail, useEmployeeNames } from '../components/ui.jsx';
@@ -9,31 +9,48 @@ const stepLabel = number => 'Bước ' + String(number).padStart(2, '0');
 
 export function Notices({ user, navigate }) {
   const director = user?.role === 'DIRECTOR';
-  const [revision, reload] = useReducer(value => value + 1, 0);
+  const noticeListRef = useRef(null);
   const [report, setReport] = useState(null);
   const [rejectedNotice, setRejectedNotice] = useState(null);
   const [acknowledging, setAcknowledging] = useState(false);
+  const [markError, setMarkError] = useState(null);
   const [unread, setUnread] = useState(false);
   const detail = useDetail(report && '/reports/weekly/' + report);
 
+  function applyReadLocally(noticeId, readAt = new Date().toISOString()) {
+    if (unread) {
+      noticeListRef.current?.reload();
+    } else {
+      noticeListRef.current?.updateItems(items => items.map(n => n.id === noticeId ? { ...n, readAt } : n));
+    }
+  }
+
   async function markRead(item) {
     if (item.readAt) return;
-    await api('/notifications/' + item.id + '/read', { method: 'PATCH', body: { read: true } }).catch(() => {});
+    await api('/notifications/' + item.id + '/read', { method: 'PATCH', body: { read: true } });
+    applyReadLocally(item.id);
     window.dispatchEvent(new Event('ptqd:notifications-changed'));
   }
 
   async function openApprovedSchedule(item) {
-    await markRead(item);
-    navigate?.('projects', { projectId: item.payload.projectId, tab: 'schedule' });
+    setMarkError(null);
+    try {
+      await markRead(item);
+      navigate?.('projects', { projectId: item.payload.projectId, tab: 'schedule' });
+    } catch (error) {
+      setMarkError(error.message);
+    }
   }
 
   async function acknowledgeRejected() {
     if (!rejectedNotice || acknowledging) return;
     setAcknowledging(true);
+    setMarkError(null);
     try {
       await markRead(rejectedNotice);
       setRejectedNotice(null);
-      reload();
+    } catch (error) {
+      setMarkError(error.message);
     } finally {
       setAcknowledging(false);
     }
@@ -46,12 +63,13 @@ export function Notices({ user, navigate }) {
       <Box title="Thông báo nội bộ" icon="bell" actions={<label className="check-control">
         <input type="checkbox" checked={unread} onChange={event => setUnread(event.target.checked)} /> Chỉ hiện mục chưa đọc
       </label>}>
-        <List path={'/notifications' + params({ unread })} refresh={revision} empty={unread ? 'Bạn đã đọc hết thông báo.' : 'Chưa có thông báo nào.'}>
+        {markError && !rejectedNotice && <Feedback>{markError}</Feedback>}
+        <List listRef={noticeListRef} path={'/notifications' + params({ unread })} empty={unread ? 'Bạn đã đọc hết thông báo.' : 'Chưa có thông báo nào.'}>
           {items => <div className="notice-list">{items.map(item => {
             const weekly = item.type === 'WEEKLY';
             const approved = item.type === 'SCHEDULE_APPROVED';
             const rejected = item.type === 'SCHEDULE_REJECTED';
-            const handleSelect = approved ? () => openApprovedSchedule(item) : rejected ? () => setRejectedNotice(item) : undefined;
+            const handleSelect = approved ? () => openApprovedSchedule(item) : rejected ? () => { setMarkError(null); setRejectedNotice(item); } : undefined;
             const icon = weekly ? 'file' : approved ? 'check' : 'alert';
             return <article key={item.id} className={'notice-row' + (handleSelect ? ' notice-row--clickable' : '')} data-unread={!item.readAt}
               onClick={handleSelect ? event => { if (!event.target.closest('button,form,a')) handleSelect(); } : undefined}>
@@ -73,8 +91,8 @@ export function Notices({ user, navigate }) {
               </div>
               {!item.readAt && <ActionForm label="Đánh dấu đã đọc" variant="secondary" run={async () => {
                 await api('/notifications/' + item.id + '/read', { method: 'PATCH', body: { read: true } });
+                applyReadLocally(item.id);
                 window.dispatchEvent(new Event('ptqd:notifications-changed'));
-                reload();
                 return false;
               }} />}
             </article>;
@@ -101,6 +119,7 @@ export function Notices({ user, navigate }) {
           <Icon name="alert" size={18} />
           <span>{rejectedNotice.payload?.rejectionReason || 'Không có lý do chi tiết.'}</span>
         </div>
+        {markError && <Feedback>{markError}</Feedback>}
         <div className="inline">
           <button type="button" className="primary" onClick={acknowledgeRejected} disabled={acknowledging}>
             <Icon name="check" size={18} />Đã hiểu

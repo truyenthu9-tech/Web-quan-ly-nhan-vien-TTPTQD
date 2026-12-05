@@ -32,7 +32,15 @@ class ErrorAdvice {
         int status=503;
         String message="Dịch vụ liên quan chưa sẵn sàng";
         if(e instanceof ResponseStatusException ex){status=ex.getStatusCode().value();message=Objects.requireNonNullElse(ex.getReason(),"Yêu cầu không thành công");}
-        else if(e instanceof HttpClientErrorException ex){status=ex.getStatusCode().value();message="Yêu cầu bị từ chối";}
+        else if(e instanceof HttpClientErrorException ex){
+            status=ex.getStatusCode().value();
+            message=switch(status){
+                case 401 -> "Phiên đăng nhập không hợp lệ hoặc đã hết hạn.";
+                case 403 -> "Bạn không có quyền nhập tài liệu vào dự án này.";
+                case 404 -> "Không tìm thấy dự án hoặc bạn chưa là thành viên của dự án này.";
+                default -> "Yêu cầu bị từ chối";
+            };
+        }
         return response(status,message,req);
     }
     @ExceptionHandler({ServletRequestBindingException.class,MethodArgumentTypeMismatchException.class,

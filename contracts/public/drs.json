@@ -10,14 +10,43 @@
     }
   ],
   "paths": {
+    "/projects/{p}/imports/inspect": {
+      "post": {
+        "summary": "UC11b – Phân tích cấu trúc tệp, ánh xạ cột và xem trước trước khi trích xuất",
+        "x-permission": "EMPLOYEE là thành viên",
+        "x-request": "multipart/form-data file; options? (JSON ImportOptions, useAi mặc định false)",
+        "x-response": "{fileName,fileType,aiAvailable,aiUsed,sheets[]}",
+        "x-errors": "413 quá giới hạn cấu hình; 415 sai loại; 422 tệp nguy hiểm hoặc không có bảng",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{fileName,fileType,aiAvailable,aiUsed,sheets[]}"
+          }
+        }
+      }
+    },
     "/projects/{p}/imports": {
       "post": {
         "summary": "UC11 – Tải tệp và tạo job",
         "x-table": "3.55",
         "x-permission": "EMPLOYEE là thành viên",
-        "x-request": "multipart/form-data file; Idempotency-Key",
+        "x-request": "multipart/form-data file, options? (JSON ImportOptions, useAi mặc định false); Idempotency-Key",
         "x-response": "{batchId,status:QUEUED,revision}",
-        "x-errors": "413 quá giới hạn cấu hình; 415 sai loại; 422 tệp nguy hiểm; 409 khóa khác nội dung",
+        "x-errors": "413 quá giới hạn cấu hình; 415 sai loại; 422 tệp nguy hiểm; 409 khóa đã dùng cho tệp hoặc cấu hình khác",
         "security": [
           {
             "Bearer": []
@@ -141,7 +170,7 @@
         "summary": "UC12 – Hiệu chỉnh dòng nháp",
         "x-table": "3.58",
         "x-permission": "EMPLOYEE chủ lô",
-        "x-request": "{draftData,revision}",
+        "x-request": "{draftData,revision,sourceReviewed?}",
         "x-response": "{rowId,draftData,validation,revision}",
         "x-errors": "409 revision cũ/đang confirm; 422 kiểu dữ liệu sai",
         "security": [

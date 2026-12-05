@@ -12,7 +12,7 @@ import java.io.IOException;
 class ImportController {
     final Imports imports;
     ImportController(Imports imports){this.imports=imports;}
-    record Edit(JsonNode draftData,long revision){}
+    record Edit(JsonNode draftData,long revision,boolean sourceReviewed){}
     record Revision(long revision){}
     record Confirm(long revision,List<UUID> confirmedRowIds){}
     record Merge(long revision,List<UUID> rowIds){}
@@ -21,10 +21,16 @@ class ImportController {
                 @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){
         return imports.list(bearer,p,page,size);
     }
+    @PostMapping("/projects/{p}/imports/inspect")
+    Object inspect(@RequestHeader(value="Authorization",required=false) String bearer,@PathVariable UUID p,
+                   @RequestParam MultipartFile file,@RequestParam(value="options",required=false) String options)throws IOException{
+        return imports.inspect(bearer,p,file,options);
+    }
     @PostMapping("/projects/{p}/imports") @ResponseStatus(HttpStatus.ACCEPTED)
     Object upload(@RequestHeader(value="Authorization",required=false) String bearer,@PathVariable UUID p,
-                  @RequestHeader("Idempotency-Key") String key,@RequestParam MultipartFile file)throws IOException{
-        return imports.upload(bearer,p,key,file);
+                  @RequestHeader("Idempotency-Key") String key,@RequestParam MultipartFile file,
+                  @RequestParam(value="options",required=false) String options)throws IOException{
+        return imports.upload(bearer,p,key,file,options);
     }
     @GetMapping("/imports/{id}")
     Object get(@RequestHeader(value="Authorization",required=false) String bearer,@PathVariable UUID id){return Imports.view(imports.owned(bearer,id,false));}
@@ -37,7 +43,7 @@ class ImportController {
     }
     @PatchMapping("/imports/{id}/rows/{row}")
     Object edit(@RequestHeader(value="Authorization",required=false) String bearer,@PathVariable UUID id,@PathVariable UUID row,@RequestBody Edit e){
-        return imports.edit(bearer,id,row,e.draftData,e.revision);
+        return imports.edit(bearer,id,row,e.draftData,e.revision,e.sourceReviewed);
     }
     @PostMapping("/imports/{id}/validate")
     Object validate(@RequestHeader(value="Authorization",required=false) String bearer,@PathVariable UUID id,@RequestBody Revision r){return imports.validate(bearer,id,r.revision);}

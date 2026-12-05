@@ -85,26 +85,67 @@ class Progress {
             @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){
         UUID member=membership(p,employeeId);opened(p,n);
         ApiFailure.require(status==null || Set.of("GRAY","GREEN","RED").contains(status),400,"INVALID_STATUS");
+        if("DIRECTOR".equals(Actor.current().role())){
+            return store.page("""
+                SELECT pc.id AS "projectCitizenId",a.membership_id AS "membershipId",c.full_name AS "fullName",c.address,c.identity_key AS "identityKey",
+                       coalesce(r.status,'GRAY') status,r.note,coalesce(r.version,0) AS "resultVersion",
+                       x.parcels AS "parcelCount",x.area AS "totalAreaM2",x.incomplete AS "areaIncomplete"
+                FROM assignment a JOIN project_citizen pc ON pc.id=a.project_citizen_id JOIN project_person c ON c.project_citizen_id=pc.id
+                LEFT JOIN step_result r ON r.project_citizen_id=pc.id AND r.step_no=?
+                CROSS JOIN LATERAL (SELECT count(*) parcels,sum(area_m2) area,count(*)<>count(area_m2) incomplete FROM parcel z WHERE z.project_citizen_id=pc.id) x
+                WHERE a.membership_id=? AND a.ended_at IS NULL AND strpos(lower(c.full_name),lower(?))>0
+                  AND NOT EXISTS (SELECT 1 FROM step_result rej WHERE rej.project_citizen_id=pc.id AND rej.step_no<=? AND rej.status='RED')
+                  AND (?='' OR coalesce(r.status,'GRAY')=?)
+                ORDER BY c.full_name,pc.id
+                """,page,size,n,member,search,n,Objects.toString(status,""),Objects.toString(status,""));
+        }
         return store.page("""
             SELECT pc.id AS "projectCitizenId",a.membership_id AS "membershipId",c.full_name AS "fullName",c.address,c.identity_key AS "identityKey",
-                   coalesce(r.status,'GRAY') status,r.note,coalesce(r.version,0) AS "resultVersion",
+                   CASE WHEN rej.step_no IS NOT NULL THEN 'RED' ELSE coalesce(r.status,'GRAY') END status,
+                   CASE WHEN rej.step_no IS NOT NULL THEN rej.note ELSE r.note END AS note,
+                   coalesce(r.version,0) AS "resultVersion",
+                   rej.step_no AS "rejectedStep",
                    x.parcels AS "parcelCount",x.area AS "totalAreaM2",x.incomplete AS "areaIncomplete"
             FROM assignment a JOIN project_citizen pc ON pc.id=a.project_citizen_id JOIN project_person c ON c.project_citizen_id=pc.id
             LEFT JOIN step_result r ON r.project_citizen_id=pc.id AND r.step_no=?
+            LEFT JOIN LATERAL (
+                SELECT sr.step_no, sr.note
+                FROM step_result sr
+                WHERE sr.project_citizen_id=pc.id AND sr.step_no<? AND sr.status='RED'
+                ORDER BY sr.step_no ASC LIMIT 1
+            ) rej ON TRUE
             CROSS JOIN LATERAL (SELECT count(*) parcels,sum(area_m2) area,count(*)<>count(area_m2) incomplete FROM parcel z WHERE z.project_citizen_id=pc.id) x
             WHERE a.membership_id=? AND a.ended_at IS NULL AND strpos(lower(c.full_name),lower(?))>0
-              AND NOT EXISTS (SELECT 1 FROM step_result rej WHERE rej.project_citizen_id=pc.id AND rej.step_no<=? AND rej.status='RED')
-              AND (?='' OR coalesce(r.status,'GRAY')=?)
+              AND (?='' OR (CASE WHEN rej.step_no IS NOT NULL THEN 'RED' ELSE coalesce(r.status,'GRAY') END)=?)
             ORDER BY c.full_name,pc.id
-            """,page,size,n,member,search,n,Objects.toString(status,""),Objects.toString(status,""));
+            """,page,size,n,n,member,search,Objects.toString(status,""),Objects.toString(status,""));
     }
     @GetMapping("/api/v1/projects/{p}/citizens/{pc}/parcels")
-    Map<String,Object> parcels(@PathVariable UUID p,@PathVariable UUID pc,@RequestParam int stepNo,@RequestParam(required=false) UUID employeeId){
-        UUID m=membership(p,employeeId);opened(p,stepNo);
+    Map<String,Object> parcels(@PathVariable UUID p,@PathVariable UUID pc,@RequestParam(required=false) Integer stepNo,@RequestParam(required=false) UUID employeeId){
+        UUID m=membership(p,employeeId);
+        if("DIRECTOR".equals(Actor.current().role())) ApiFailure.require(stepNo!=null,400,"STEP_REQUIRED");
+        if(stepNo!=null) opened(p,stepNo);
         store.one("SELECT id FROM assignment WHERE project_id=? AND project_citizen_id=? AND membership_id=? AND ended_at IS NULL",p,pc,m);
         return Map.of("items",store.db.queryForList("""
             SELECT id,parcel_no AS "parcelNo",map_sheet AS "mapSheet",locality,area_m2 AS "areaM2",
                    land_use AS "landUse",crops,characteristics FROM parcel WHERE project_citizen_id=? ORDER BY id
+            """,pc));
+    }
+    @GetMapping("/api/v1/projects/{p}/citizens/{pc}/history")
+    Map<String,Object> history(@PathVariable UUID p,@PathVariable UUID pc){
+        Actor actor=Actor.current();actor.requireRole("EMPLOYEE");
+        UUID m=membership(p,null);
+        store.one("SELECT id FROM assignment WHERE project_id=? AND project_citizen_id=? AND membership_id=? AND ended_at IS NULL",p,pc,m);
+        return Map.of("items",store.db.queryForList("""
+            SELECT step_no AS "stepNo",
+                   old_value->>'status' AS "oldStatus",
+                   new_value->>'status' AS "status",
+                   new_value->>'note' AS "note",
+                   result_version AS "resultVersion",
+                   changed_at AS "changedAt"
+            FROM result_history
+            WHERE project_citizen_id=?
+            ORDER BY changed_at DESC, result_version DESC
             """,pc));
     }
     record Result(String status,String note,long version){}

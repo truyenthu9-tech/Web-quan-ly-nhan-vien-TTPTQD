@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { api, params } from '../api/client.js';
 import { Icon } from './icons.jsx';
 
@@ -42,24 +42,72 @@ export function Empty({ children = 'Chưa có dữ liệu.', icon = 'folder' }) 
   return <div className="empty"><span className="section-icon"><Icon name={icon} /></span><p>{children}</p></div>;
 }
 
-export function List({ path, children, refresh = 0, empty, pageSize = 10 }) {
-  return <Paged key={path} path={path} refresh={refresh} empty={empty} pageSize={pageSize}>{children}</Paged>;
+export function List({ path, children, refresh = 0, empty, pageSize = 10, listRef }) {
+  return <Paged key={path} path={path} refresh={refresh} empty={empty} pageSize={pageSize} listRef={listRef}>{children}</Paged>;
 }
 
-function Paged({ path, refresh, children, empty, pageSize }) {
+function Paged({ path, refresh, children, empty, pageSize, listRef }) {
   const [page, setPage] = useState(0);
   const [retry, setRetry] = useState(0);
+  const [override, setOverride] = useState(null);
   const pathWithPage = path + (path.includes('?') ? '&' : '?') + 'page=' + page + '&size=' + pageSize;
-  const { error, data } = useDetail(pathWithPage, refresh + ':' + retry);
+  const fetchKey = pathWithPage + '|' + refresh + ':' + retry;
+  const { error, data, updating } = useDetail(pathWithPage, refresh + ':' + retry);
+  const effectiveData = override?.fetchKey === fetchKey ? override.data : data;
+
+  const patchData = updater => {
+    setOverride(prev => {
+      const base = prev?.fetchKey === fetchKey ? prev.data : data;
+      if (!base) return prev;
+      const next = updater(base);
+      return { fetchKey, data: next };
+    });
+  };
+  const updateItems = updater => patchData(base => {
+    const currentItems = base.items ?? base;
+    if (!Array.isArray(currentItems)) return base;
+    const nextItems = updater(currentItems, base);
+    return Array.isArray(base) ? nextItems : { ...base, items: nextItems };
+  });
+  const prependItem = (item, getKey) => patchData(base => {
+    const currentItems = base.items ?? base;
+    if (!Array.isArray(currentItems)) return base;
+    const nextItems = getKey
+      ? [item, ...currentItems.filter(x => getKey(x) !== getKey(item))]
+      : [item, ...currentItems];
+    if (Array.isArray(base)) return nextItems;
+    const nextTotal = Number.isFinite(base.total) ? base.total + 1 : base.total;
+    return { ...base, items: nextItems, total: nextTotal };
+  });
+  const removeItem = predicate => patchData(base => {
+    const currentItems = base.items ?? base;
+    if (!Array.isArray(currentItems)) return base;
+    const nextItems = currentItems.filter(x => !predicate(x));
+    const removed = currentItems.length - nextItems.length;
+    if (Array.isArray(base)) return nextItems;
+    const nextTotal = Number.isFinite(base.total) ? Math.max(0, base.total - removed) : base.total;
+    return { ...base, items: nextItems, total: nextTotal };
+  });
+
+  useImperativeHandle(listRef, () => ({
+    updateItems, prependItem, removeItem, patchData, reload: () => setRetry(r => r + 1),
+  }));
+
+  useEffect(() => {
+    if (!listRef || updating || !effectiveData || !Number.isFinite(effectiveData.total)) return;
+    const lastPage = Math.max(0, Math.ceil(effectiveData.total / pageSize) - 1);
+    if (page > lastPage) setPage(lastPage);
+  }, [listRef, updating, effectiveData, page, pageSize]);
+
   if (error) return <Feedback retry={() => setRetry(retry + 1)}>{error.message}</Feedback>;
-  if (!data) return <Loading />;
-  const items = data.items ?? data;
+  if (!effectiveData) return <Loading />;
+  const items = effectiveData.items ?? effectiveData;
   if (!Array.isArray(items)) return <Feedback>Dữ liệu trả về không đúng định dạng danh sách.</Feedback>;
-  const total = Number.isFinite(data.total) ? data.total : null;
+  const total = Number.isFinite(effectiveData.total) ? effectiveData.total : null;
   const totalPages = total == null ? null : Math.max(1, Math.ceil(total / pageSize));
   const hasNext = total == null ? items.length === pageSize : (page + 1) * pageSize < total;
   return <>
-    {items.length ? children(items, data) : <Empty>{empty}</Empty>}
+    {items.length ? children(items, effectiveData, { updateItems, prependItem, removeItem, patchData }) : <Empty>{empty}</Empty>}
     {total != null || page > 0 || hasNext ? <footer className="pagination">
       <span>{total == null ? 'Trang ' + (page + 1) : total === 0 ? '0 kết quả' : `${page + 1}/${totalPages}`}</span>
       {(page > 0 || hasNext) && <div>

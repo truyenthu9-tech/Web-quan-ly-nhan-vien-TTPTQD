@@ -1,6 +1,8 @@
 package vn.ptqd.drs;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.*;
@@ -10,8 +12,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile;
 import java.util.*;
 import java.io.*;
+import java.math.BigDecimal;
 import java.nio.file.*;
 import java.security.*;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import static vn.ptqd.drs.Remote.error;
 
 @Service
@@ -41,13 +46,42 @@ class Imports {
     static String sha(byte[] bytes){
         try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
     }
-    @Transactional(rollbackFor=Exception.class)
-    public Map<String,Object> upload(String bearer,UUID p,String k,MultipartFile upload)throws IOException {
-        key(k); var actor=remote.actor(bearer,"EMPLOYEE");remote.membership(p,actor,bearer);
-        if(upload.isEmpty() || upload.getSize()>8L*1024*1024)throw error(413,"Kích thước tệp không hợp lệ");
+    private ImportOptions parseHttpOptions(String optionsJson){
+        if(optionsJson==null || optionsJson.isBlank()) return ImportOptions.httpDefaults();
+        ImportOptions options=jobs.parse(optionsJson,ImportOptions.class);
+        if(options==null)throw error(400,"Cấu hình trích xuất không hợp lệ");
+        return options.withDefaultUseAi(false);
+    }
+    private String validateFileName(MultipartFile upload){
+        if(upload==null || upload.isEmpty() || upload.getSize()>8L*1024*1024)throw error(413,"Kích thước tệp không hợp lệ");
         String name=Objects.requireNonNullElse(upload.getOriginalFilename(),"").replace('\\','/');
         name=name.substring(name.lastIndexOf('/')+1);
         if(name.isBlank() || name.length()>200 || name.chars().anyMatch(Character::isISOControl))throw error(400,"Tên tệp không hợp lệ");
+        return name;
+    }
+    public ImportInspection inspect(String bearer,UUID p,MultipartFile upload,String optionsJson)throws IOException {
+        var actor=remote.actor(bearer,"EMPLOYEE");
+        remote.membership(p,actor,bearer);
+        String name=validateFileName(upload);
+        ImportOptions opts=parseHttpOptions(optionsJson);
+        String suffix=name.contains(".")?name.substring(name.lastIndexOf('.')):"";
+        Path tmp=Files.createTempFile("ptqd-inspect-",suffix);
+        try {
+            Files.write(tmp,upload.getBytes());
+            return office.inspect(tmp,name,opts);
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+    @Transactional(rollbackFor=Exception.class)
+    public Map<String,Object> upload(String bearer,UUID p,String k,MultipartFile upload)throws IOException {
+        return this.upload(bearer,p,k,upload,null);
+    }
+    @Transactional(rollbackFor=Exception.class)
+    public Map<String,Object> upload(String bearer,UUID p,String k,MultipartFile upload,String optionsJson)throws IOException {
+        key(k); var actor=remote.actor(bearer,"EMPLOYEE");remote.membership(p,actor,bearer);
+        String name=validateFileName(upload);
+        ImportOptions opts=parseHttpOptions(optionsJson);
         byte[] contents=upload.getBytes();String hash=sha(contents);UUID id=UUID.randomUUID();
         int inserted=db.update("""
                 insert into import_batch(id,project_id,owner_id,file_ref,file_hash,original_name,upload_key,status)
@@ -56,7 +90,15 @@ class Imports {
         if(inserted==0){
             var previous=db.queryForMap("select id,file_hash from import_batch where project_id=? and owner_id=? and upload_key=?",p,actor,k);
             if(!hash.equals(previous.get("file_hash")))throw error(409,"Khóa tải đã dùng cho nội dung khác");
-            return view(find((UUID)previous.get("id"),false));
+            UUID existingId=(UUID)previous.get("id");
+            var priorOptions=db.query("""
+                select (payload->'options')::text from job where job_key=?
+                """,(r,i)->r.getString(1),"extract/"+existingId);
+            String stored=priorOptions.isEmpty()?null:priorOptions.getFirst();
+            ImportOptions original=stored==null?ImportOptions.httpDefaults()
+                : jobs.parse(stored,ImportOptions.class).withDefaultUseAi(false);
+            if(!original.equals(opts))throw error(409,"Khóa tải đã dùng với cấu hình trích xuất khác");
+            return view(find(existingId,false));
         }
         Files.createDirectories(files);
         var file=files.resolve(id.toString());
@@ -69,7 +111,10 @@ class Imports {
         });
         Files.write(file,contents,StandardOpenOption.CREATE_NEW);
         office.check(file,name);
-        jobs.add("extract/"+id,"EXTRACT",Map.of("batchId",id));
+        Map<String,Object> jobPayload=new LinkedHashMap<>();
+        jobPayload.put("batchId",id);
+        jobPayload.put("options",opts);
+        jobs.add("extract/"+id,"EXTRACT",jobPayload);
         return view(find(id,false));
     }
     Map<String,Object> list(String bearer, UUID project, int page, int size) {
@@ -95,21 +140,74 @@ class Imports {
     }
     long rowCount(UUID id){return db.queryForObject("select count(*) from import_row where batch_id=?",Long.class,id);}
     void revision(Batch b,long version){if(!b.status.equals("REVIEW") || b.revision!=version)throw error(409,"Lô đã đổi phiên bản hoặc trạng thái");}
+
+    private static boolean isValidNonNegativeDecimal(String val){
+        if(val==null || val.isBlank()) return true;
+        try { return new BigDecimal(val.strip()).signum()>=0; }
+        catch(NumberFormatException e){ return false; }
+    }
+
+    private ObjectNode reconcileEditedDraft(ObjectNode copy,boolean sourceReviewed){
+        if(sourceReviewed && "true".equals(copy.path("_aiParsed").asText(""))) copy.put("_aiReviewed","true");
+        String warningsRaw=copy.path("_warnings").asText("");
+        if(warningsRaw.isBlank()) return copy;
+
+        String fullName=copy.path("fullName").asText("").strip();
+        String parcelNo=copy.path("parcelNo").asText("").strip();
+        String mapSheet=copy.path("mapSheet").asText("").strip();
+        String areaM2=copy.path("areaM2").asText("").strip();
+        String totalArea=copy.path("totalAreaM2").asText("").strip();
+        String remArea=copy.path("remainingAreaM2").asText("").strip();
+        boolean publicLand="true".equals(copy.path("_publicLand").asText(""));
+
+        boolean coreComplete=(publicLand || !fullName.isEmpty()) && !parcelNo.isEmpty() && !mapSheet.isEmpty() && !areaM2.isEmpty();
+        boolean numbersValid=isValidNonNegativeDecimal(areaM2) && isValidNonNegativeDecimal(totalArea) && isValidNonNegativeDecimal(remArea);
+
+        List<String> kept=new ArrayList<>();
+        for(String w:warningsRaw.split(",")){
+            String code=w.strip();
+            if(code.isEmpty()) continue;
+            if("NOT_FOUND".equals(code) && coreComplete) continue;
+            if(sourceReviewed && ("INVALID_FORMAT".equals(code) || "NEGATIVE_AREA".equals(code)) && numbersValid) continue;
+            if(sourceReviewed && ("CHAR_MISMATCH".equals(code) || "UNREADABLE".equals(code))) continue;
+            kept.add(code);
+        }
+        if(kept.isEmpty()){
+            copy.remove("_warnings");
+            copy.remove("_issueDetails");
+        } else {
+            copy.put("_warnings",String.join(",",kept));
+        }
+        return copy;
+    }
+
     @Transactional
-    public Map<String,Object> edit(String bearer,UUID b,UUID row,JsonNode value,long revision){
+    public Map<String,Object> edit(String bearer,UUID b,UUID row,JsonNode value,long revision,boolean sourceReviewed){
         var batch=owned(bearer,b,true);revision(batch,revision);
-        if(value==null || !value.isObject() || value.size()>64 || value.toString().length()>64000)throw error(422,"Dòng nháp không hợp lệ");
-        if(db.update("update import_row set draft_data=?::jsonb,validation='[]',edited_by=? where id=? and batch_id=? and not confirmed",jobs.encode(value),batch.ownerId,row,b)==0)
+        if(!(value instanceof ObjectNode incoming) || value.size()>64 || value.toString().length()>64000)
+            throw error(422,"Dòng nháp không hợp lệ");
+        ObjectNode current=db.query("""
+            select draft_data::text from import_row where id=? and batch_id=? and not confirmed
+            """,(r,i)->(ObjectNode)jobs.decode(r.getString(1)),row,b).stream().findFirst()
+            .orElseThrow(()->error(404,"Không tìm thấy dòng"));
+        ObjectNode next=current.deepCopy();
+        incoming.fields().forEachRemaining(field->{
+            if(!field.getKey().startsWith("_")) next.set(field.getKey(),field.getValue());
+        });
+        if(!sourceReviewed && "true".equals(next.path("_aiParsed").asText(""))) next.remove("_aiReviewed");
+        ObjectNode cleaned=reconcileEditedDraft(next,sourceReviewed);
+        if(db.update("update import_row set draft_data=?::jsonb,validation='[]',edited_by=? where id=? and batch_id=? and not confirmed",jobs.encode(cleaned),batch.ownerId,row,b)==0)
             throw error(404,"Không tìm thấy dòng");
         db.update("update import_batch set revision=revision+1,last_error=null,updated_at=now() where id=?",b);
-        return Map.of("rowId",row,"draftData",value,"validation",List.of(),"revision",revision+1);
+        return Map.of("rowId",row,"draftData",cleaned,"validation",List.of(),"revision",revision+1);
     }
     @Transactional
     public Map<String,Object> merge(String bearer,UUID b,long revision,List<UUID> rowIds){
         var batch=owned(bearer,b,true);revision(batch,revision);
         if(rowIds==null || rowIds.size()<2) throw error(422,"Cần ít nhất 2 dòng để hợp nhất");
         var uniqueIds=new LinkedHashSet<>(rowIds);
-        if(uniqueIds.size()<2) throw error(422,"Danh sách dòng hợp nhất bị trùng");
+        if(uniqueIds.size()!=rowIds.size() || uniqueIds.contains(null))
+            throw error(422,"Danh sách dòng hợp nhất không hợp lệ");
         var all=rows(b,0,5000);
         var byId=new LinkedHashMap<UUID,Row>();
         for(var r:all) byId.put(r.rowId(),r);
@@ -119,7 +217,17 @@ class Imports {
             if(r==null || r.confirmed()) throw error(409,"Dòng không hợp lệ hoặc đã xác nhận");
             group.add(r);
         }
+        if(!strictExtractionIssues(group).isEmpty())
+            throw error(422,"Cần rà soát lỗi và gợi ý AI của từng dòng trước khi hợp nhất");
         Row primary=group.getFirst();
+        for(Row other:group.subList(1,group.size())){
+            for(String field:List.of("fullName","parcelNo","mapSheet","locality")){
+                String main=normalizeOwnerKey(primary.draftData().path(field).asText(""));
+                String candidate=normalizeOwnerKey(other.draftData().path(field).asText(""));
+                if(!main.equals(candidate) || (!"locality".equals(field) && main.isEmpty()))
+                    throw error(422,"Chỉ hợp nhất các dòng của cùng người và cùng thửa đất");
+            }
+        }
         var merged=new LinkedHashMap<String,String>();
         primary.draftData().fields().forEachRemaining(e->{
             if(e.getValue()!=null && !e.getValue().isNull()) merged.put(e.getKey(),e.getValue().asText());
@@ -131,16 +239,24 @@ class Imports {
                 String val=e.getValue().asText().strip();
                 if(val.isBlank()) return;
                 String k=e.getKey();
+                if(k.startsWith("_")) return;
                 String existing=merged.getOrDefault(k,"").strip();
+                if("identityKey".equals(k)){
+                    if(val.equals(generatedRowCode(other.rowId()))) return;
+                    if(existing.equals(generatedRowCode(primary.rowId()))) existing="";
+                }
                 if(existing.isBlank()){
                     merged.put(k,val);
-                } else if("characteristics".equals(k) && !existing.contains(val)){
-                    merged.put(k,existing+" · "+val);
+                } else if("characteristics".equals(k)){
+                    if(!existing.contains(val)) merged.put(k,existing+" · "+val);
+                } else if(!existing.equals(val)){
+                    throw error(422,"Hai dòng có dữ liệu khác nhau tại trường "+k+"; hãy đối chiếu trước khi hợp nhất");
                 }
             });
         }
+        JsonNode mergedNode=jobs.decode(jobs.encode(merged));
         db.update("update import_row set draft_data=?::jsonb,validation='[]',edited_by=? where id=? and batch_id=? and not confirmed",
-                jobs.encode(merged),batch.ownerId(),primary.rowId(),b);
+                jobs.encode(mergedNode),batch.ownerId(),primary.rowId(),b);
         for(int i=1;i<group.size();i++){
             db.update("delete from import_row where id=? and batch_id=? and not confirmed",group.get(i).rowId(),b);
         }
@@ -150,10 +266,49 @@ class Imports {
     Map<String,Object> payload(Batch b,Collection<Row> rows){
         return Map.of("actorId",b.ownerId,"batchId",b.id,"revision",b.revision,"rows",rows.stream().map(r->Map.of("rowId",r.rowId,"draftData",r.draftData,"sourceLocator",r.sourceLocator)).toList());
     }
+
+    private static final Set<String> BLOCKING_WARNINGS = Set.of(
+        "CHAR_MISMATCH", "UNREADABLE", "INVALID_FORMAT", "NOT_FOUND", "NEGATIVE_AREA"
+    );
+
+    private List<Map<String,Object>> strictExtractionIssues(Collection<Row> targetRows){
+        List<Map<String,Object>> out=new ArrayList<>();
+        for(Row r:targetRows){
+            JsonNode d=r.draftData();
+            String warnings=d.path("_warnings").asText("");
+            String name=d.path("fullName").asText("").strip();
+            String displayName=name.isEmpty()?"Dòng chưa có họ tên":name;
+            if("true".equals(d.path("_aiParsed").asText("")) && !"true".equals(d.path("_aiReviewed").asText("")))
+                out.add(Map.of("rowId",r.rowId(),"code","AI_REVIEW_REQUIRED","name",displayName));
+            for(String code:warnings.split(",")){
+                String trimmed=code.strip();
+                if(!BLOCKING_WARNINGS.contains(trimmed)) continue;
+                out.add(Map.of("rowId",r.rowId(),"code",trimmed,"name",displayName));
+            }
+        }
+        return out;
+    }
+
     @Transactional
     public JsonNode validate(String bearer,UUID id,long revision){
         var b=owned(bearer,id,true);revision(b,revision);
-        return remote.imports(b.projectId,"validate",payload(b,rows(id,0,5000).stream().filter(r->!r.confirmed()).toList()),null,bearer);
+        List<Row> unconfirmed=rows(id,0,5000).stream().filter(r->!r.confirmed()).toList();
+        JsonNode result=remote.imports(b.projectId,"validate",payload(b,unconfirmed),null,bearer);
+        var strictIssues=strictExtractionIssues(unconfirmed);
+        if(!strictIssues.isEmpty() && result instanceof ObjectNode obj){
+            ArrayNode arr=obj.path("issues").isArray()?(ArrayNode)obj.get("issues"):obj.putArray("issues");
+            var blocked= new HashSet<String>();
+            for(var issue:strictIssues){
+                arr.add(jobs.decode(jobs.encode(issue)));
+                blocked.add(issue.get("rowId").toString());
+            }
+            if(obj.get("validRows") instanceof ArrayNode validRows){
+                for(int i=validRows.size()-1;i>=0;i--){
+                    if(blocked.contains(validRows.get(i).asText())) validRows.remove(i);
+                }
+            }
+        }
+        return result;
     }
     @Transactional
     public Map<String,Object> confirm(String bearer,UUID id,long revision,List<UUID> selected,String key){
@@ -171,14 +326,47 @@ class Imports {
         var rows=rows(id,0,5000).stream().filter(r->!r.confirmed() && ids.contains(r.rowId())).toList();
         if(ids.size()!=selected.size() || !rows.stream().map(Row::rowId).collect(java.util.stream.Collectors.toSet()).containsAll(ids))
             throw error(422,"Dòng không thuộc lô hoặc bị trùng");
+        if(!strictExtractionIssues(rows).isEmpty())
+            throw error(422,"Cần rà soát gợi ý AI và xử lý lỗi trích xuất trước khi xác nhận");
         
         JsonNode result=remote.imports(b.projectId,"validate",payload(b,rows),null,bearer);
         if(!result.path("issues").isArray() || !result.path("issues").isEmpty())throw error(422,"Cần giải quyết lỗi trước xác nhận");
         db.update("update import_batch set status='CONFIRMING',last_error=null,updated_at=now() where id=?",id);
         jobs.add(jkey,"COMMIT",body);return view(find(id,false));
     }
+    Runnable extract(JsonNode payload)throws IOException{
+        UUID id=UUID.fromString(payload.path("batchId").asText());
+        ImportOptions opts=payload.hasNonNull("options")
+            ? jobs.convert(payload.get("options"),ImportOptions.class).withDefaultUseAi(false)
+            : ImportOptions.httpDefaults();
+        return extract(id,opts);
+    }
     Runnable extract(UUID id)throws IOException{
-        var b=find(id,false);var drafts=office.read(files.resolve(b.fileRef.toString()),b.name);
+        return extract(id,ImportOptions.httpDefaults());
+    }
+    private static String generatedRowCode(UUID rowId){
+        return "HS-"+rowId.toString().substring(0,8).toUpperCase(Locale.ROOT);
+    }
+    private static String normalizeOwnerKey(String value){
+        if(value==null) return "";
+        return Normalizer.normalize(value,Normalizer.Form.NFC).replaceAll("\\s+"," ").strip().toLowerCase(Locale.ROOT);
+    }
+    private Runnable extract(UUID id,ImportOptions opts)throws IOException{
+        var b=find(id,false);var drafts=office.read(files.resolve(b.fileRef.toString()),b.name,opts);
+        Map<String,Set<String>> addressesByName=new HashMap<>();
+        if(opts.groupOwnersEnabled()){
+            for(var d:drafts){
+                var v=d.values();
+                String code=v.get("identityKey");
+                if(code!=null && !code.isBlank()) continue;
+                if("true".equals(v.get("_publicLand"))) continue;
+                String name=normalizeOwnerKey(v.get("fullName"));
+                String addr=normalizeOwnerKey(v.get("address"));
+                if(!name.isEmpty() && !addr.isEmpty()){
+                    addressesByName.computeIfAbsent(name,ignored->new HashSet<>()).add(addr);
+                }
+            }
+        }
         return ()->{
             int n=0;
             for(var d:drafts){
@@ -186,7 +374,22 @@ class Imports {
                 var values=new LinkedHashMap<>(d.values());
                 String code=values.get("identityKey");
                 if(code==null || code.isBlank()){
-                    values.put("identityKey","HS-"+rowId.toString().substring(0,8).toUpperCase(Locale.ROOT));
+                    String name=normalizeOwnerKey(values.get("fullName"));
+                    String addr=normalizeOwnerKey(values.get("address"));
+                    if(opts.groupOwnersEnabled() && !name.isEmpty() && !"true".equals(values.get("_publicLand"))){
+                        Set<String> knownAddrs=addressesByName.getOrDefault(name,Set.of());
+                        if(knownAddrs.size()<=1){
+                            String sig=id+"|"+name;
+                            values.put("identityKey","HS-"+sha(sig.getBytes(StandardCharsets.UTF_8)).substring(0,8).toUpperCase(Locale.ROOT));
+                        } else if(!addr.isEmpty()){
+                            String sig=id+"|"+name+"|"+addr;
+                            values.put("identityKey","HS-"+sha(sig.getBytes(StandardCharsets.UTF_8)).substring(0,8).toUpperCase(Locale.ROOT));
+                        } else {
+                            values.put("identityKey",generatedRowCode(rowId));
+                        }
+                    } else {
+                        values.put("identityKey",generatedRowCode(rowId));
+                    }
                 }
                 db.update("""
                     insert into import_row(id,batch_id,row_no,source_locator,raw_data,draft_data)

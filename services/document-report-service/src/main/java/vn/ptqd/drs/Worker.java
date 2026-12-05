@@ -21,7 +21,7 @@ class Worker {
             var renewal=heartbeat.scheduleAtFixedRate(()->jobs.renew(c),heartbeatSeconds,heartbeatSeconds,TimeUnit.SECONDS);
             try {
                 Runnable persist=switch(c.type()){
-                    case "EXTRACT" -> imports.extract(UUID.fromString(c.payload().path("batchId").asText()));
+                    case "EXTRACT" -> imports.extract(c.payload());
                     case "COMMIT" -> imports.commit(c.payload());
                     case "WEEKLY" -> reports.weekly(c.payload());
                     case "OVERDUE" -> reports.overdue(c.payload());
