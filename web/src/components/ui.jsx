@@ -94,28 +94,34 @@ function Paged({ path, refresh, children, empty, pageSize, listRef }) {
   }));
 
   useEffect(() => {
-    if (!listRef || updating || !effectiveData || !Number.isFinite(effectiveData.total)) return;
+    if (updating || !effectiveData || !Number.isFinite(effectiveData.total)) return;
     const lastPage = Math.max(0, Math.ceil(effectiveData.total / pageSize) - 1);
     if (page > lastPage) setPage(lastPage);
-  }, [listRef, updating, effectiveData, page, pageSize]);
+  }, [updating, effectiveData, page, pageSize]);
 
   if (error) return <Feedback retry={() => setRetry(retry + 1)}>{error.message}</Feedback>;
   if (!effectiveData) return <Loading />;
   const items = effectiveData.items ?? effectiveData;
   if (!Array.isArray(items)) return <Feedback>Dữ liệu trả về không đúng định dạng danh sách.</Feedback>;
   const total = Number.isFinite(effectiveData.total) ? effectiveData.total : null;
-  const totalPages = total == null ? null : Math.max(1, Math.ceil(total / pageSize));
+  if (total != null && page > 0 && page * pageSize >= total) return <Loading />;
   const hasNext = total == null ? items.length === pageSize : (page + 1) * pageSize < total;
   return <>
     {items.length ? children(items, effectiveData, { updateItems, prependItem, removeItem, patchData }) : <Empty>{empty}</Empty>}
-    {total != null || page > 0 || hasNext ? <footer className="pagination">
-      <span>{total == null ? 'Trang ' + (page + 1) : total === 0 ? '0 kết quả' : `${page + 1}/${totalPages}`}</span>
-      {(page > 0 || hasNext) && <div>
-        <button type="button" disabled={!page} onClick={() => setPage(page - 1)}>Trang trước</button>
-        <button type="button" disabled={!hasNext} onClick={() => setPage(page + 1)}>Trang sau</button>
-      </div>}
-    </footer> : null}
+    <Pagination page={page} pageSize={pageSize} total={total} hasNext={hasNext} onPageChange={setPage} />
   </>;
+}
+
+export function Pagination({ page, pageSize, total, hasNext, onPageChange }) {
+  const totalPages = total == null ? null : Math.max(1, Math.ceil(total / pageSize));
+  if (total == null && page === 0 && !hasNext) return null;
+  return <footer className="pagination">
+    <span>{total == null ? 'Trang ' + (page + 1) : total === 0 ? '0 kết quả' : `${page + 1}/${totalPages}`}</span>
+      {(page > 0 || hasNext) && <div>
+        <button type="button" disabled={!page} onClick={() => onPageChange(page - 1)}>Trang trước</button>
+        <button type="button" disabled={!hasNext} onClick={() => onPageChange(page + 1)}>Trang sau</button>
+      </div>}
+  </footer>;
 }
 
 export function Table({ head, rows, label = 'Bảng dữ liệu', onRowClick, rowClassName }) {
@@ -275,4 +281,3 @@ function useDirectory(path, id, label, enabled = true) {
 }
 
 export const useEmployeeNames = (enabled = true) => useDirectory('/accounts?role=EMPLOYEE', 'id', 'fullName', enabled);
-export const useProjectNames = () => useDirectory('/statistics/projects', 'projectId', 'name');

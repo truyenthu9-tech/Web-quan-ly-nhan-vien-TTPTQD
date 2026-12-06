@@ -16,7 +16,9 @@ import org.apache.poi.util.RecordFormatException;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.poi.xwpf.usermodel.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.unit.DataSize;
 
 import java.io.*;
 import java.math.BigDecimal;
@@ -40,14 +42,21 @@ class OfficeReader implements DocumentExtractor {
     private static final int MAX_ROWS = 5000, MAX_COLUMNS = 64, MAX_SCAN_COLUMNS = 256;
     private static final Pattern EXCEL_ERROR_TEXT = Pattern.compile("^#(?:REF!|VALUE!|NAME\\?|N/A|DIV/0!|NUM!|NULL!|ERROR!)$", Pattern.CASE_INSENSITIVE);
     private final GeminiFieldParser gemini;
+    private final long maxExpandedBytes;
 
     OfficeReader() {
         this(GeminiFieldParser.disabled());
     }
 
-    @Autowired
     OfficeReader(GeminiFieldParser gemini) {
+        this(gemini,"64MB");
+    }
+
+    @Autowired
+    OfficeReader(GeminiFieldParser gemini,@Value("${drs.office.max-expanded-size}") String expandedSize) {
         this.gemini = gemini == null ? GeminiFieldParser.disabled() : gemini;
+        this.maxExpandedBytes = DataSize.parse(expandedSize).toBytes();
+        if(maxExpandedBytes<1) throw new IllegalArgumentException("Invalid Office expanded size limit");
     }
 
     private static final String HYPERLINK_RELATIONSHIP = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
@@ -169,13 +178,21 @@ class OfficeReader implements DocumentExtractor {
                 throw error(415, "Loại tệp không khớp nội dung");
             }
             if (zip.size() > 4000) throw error(422, "Cấu trúc tệp vượt giới hạn");
+            byte[] buffer = new byte[8192];
             long total = 0;
-            for (var entry : Collections.list(zip.entries())) {
+            var entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                var entry = entries.nextElement();
                 String part = entry.getName().toLowerCase(Locale.ROOT);
-                long size = entry.getSize();
-                if (size > 0) total += size;
-                if (total > 64L * 1024 * 1024 || part.contains("vbaproject") || part.contains("/embeddings/")) {
+                if (part.contains("vbaproject") || part.contains("/embeddings/")) {
                     throw error(422, "Tệp có nội dung ngoài phạm vi cho phép");
+                }
+                try (var input = zip.getInputStream(entry)) {
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        if (count > maxExpandedBytes - total) throw error(413, "Tệp Office vượt giới hạn giải nén");
+                        total += count;
+                    }
                 }
             }
         } catch (ZipException ex) {

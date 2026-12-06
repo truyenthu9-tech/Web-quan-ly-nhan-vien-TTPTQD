@@ -5,6 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {document, spreadsheet} from '../fixtures/office.mjs';
 
 const origin = process.env.PTQD_TEST_ORIGIN || 'http://127.0.0.1:8080';
+const projectOrigin = process.env.PTQD_TEST_PROJECT_ORIGIN || 'http://127.0.0.1:8082';
 const settings = process.env.PTQD_TEST_SETTINGS || new URL('../../work/local/settings.json', import.meta.url);
 const config = JSON.parse((await readFile(settings, 'utf8')).replace(/^\uFEFF/, ''));
 const tag = randomBytes(5).toString('hex');
@@ -237,7 +238,7 @@ await scenario('Step availability, outcome revisions, area and statistics', asyn
     const query=new URLSearchParams({
         periodStart:new Date(Date.parse(cutoff)-86400000).toISOString(),periodEnd:cutoff,cutoff
     });
-    const snapshotResponse=await fetch('http://127.0.0.1:8082/internal/v1/progress/weekly-snapshot?'+query,{
+    const snapshotResponse=await fetch(projectOrigin+'/internal/v1/progress/weekly-snapshot?'+query,{
         headers:{'X-Service-Name':'drs','X-Service-Key':config.DRS_SERVICE_KEY},signal:AbortSignal.timeout(15000)
     });
     assert.equal(snapshotResponse.status,200);
@@ -249,7 +250,9 @@ await scenario('Step availability, outcome revisions, area and statistics', asyn
 
 await scenario('Weekly report snapshot and internal notifications have recipient isolation', async()=>{
     await request('/reports/weekly',{auth:employee,expected:403});
-    await request('/notifications',{auth:employee,expected:403});
+    const employeeNotices=await request('/notifications',{auth:employee});
+    assert.ok(employeeNotices.items.some(n=>n.type==='SCHEDULE_APPROVED' && n.payload.projectId===projectId));
+    assert.ok(employeeNotices.items.every(n=>n.type!=='WEEKLY'));
     const reports=await waitFor(()=>request('/reports/weekly',{auth:director}),p=>p.items.length>0,'weekly report',90000);
     const report=await request('/reports/weekly/'+reports.items[0].id,{auth:director});
     assert.ok(Array.isArray(report.snapshot.projects));
@@ -258,6 +261,7 @@ await scenario('Weekly report snapshot and internal notifications have recipient
     const notices=await request('/notifications',{auth:director});
     const weekly=notices.items.find(n=>n.type==='WEEKLY' && n.payload.reportId===report.id);
     assert.ok(weekly);
+    await request('/notifications/'+weekly.id+'/read',{auth:employee,method:'PATCH',body:{read:true},expected:404});
     const receipt=await request('/notifications/'+weekly.id+'/read',{auth:director,method:'PATCH',body:{read:true}});
     assert.ok(receipt.readAt);
     const lateDirectorName='late-director-'+tag;

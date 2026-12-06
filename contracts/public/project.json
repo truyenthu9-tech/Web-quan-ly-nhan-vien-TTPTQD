@@ -63,12 +63,60 @@
             "Bearer": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "ID nhân viên. Bắt buộc cho Giám đốc khi đọc theo phạm vi nhân viên."
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 20
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "items[{id,name,membershipId,scheduleStatus,progress,formulaStatus}], phân trang"
+          },
+          "400": {
+            "description": "EMPLOYEE_REQUIRED, INVALID_PAGE hoặc sai kiểu tham số"
+          },
+          "403": {
+            "description": "FORBIDDEN"
           }
-        }
+        },
+        "description": "Tiến độ là số hoặc null. Hộ RED bị loại khỏi mẫu số từ bước ghi. Khi có phân công và mẫu số còn 0, bước đó được tính 100%."
       }
     },
     "/projects/{p}/memberships/self": {
@@ -107,6 +155,7 @@
     "/projects/{p}/steps": {
       "get": {
         "summary": "UC15 – Xem 12 bước và tiến độ",
+        "description": "Mẫu số loại hộ từ bước ghi RED trở đi. Nếu phạm vi có phân công nhưng toàn bộ hộ đã bị loại, percent là 100. Nếu phạm vi chưa có hộ được phân công, percent là null.",
         "x-table": "3.38",
         "x-permission": "DIRECTOR, EMPLOYEE theo scope",
         "x-request": "?employeeId (DIRECTOR)",
@@ -125,11 +174,30 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "ID nhân viên. Bắt buộc cho Giám đốc khi đọc theo phạm vi nhân viên."
           }
         ],
         "responses": {
           "200": {
             "description": "{projectId,scope,formulaStatus,projectProgress,steps[12]:{stepNo,start,end,accessible,overdue,green,total,percent,color}}"
+          },
+          "400": {
+            "description": "EMPLOYEE_REQUIRED hoặc sai kiểu tham số"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "OUT_OF_SCOPE"
           }
         }
       }
@@ -137,10 +205,11 @@
     "/projects/{p}/steps/{n}/citizens": {
       "get": {
         "summary": "UC16 – Xem người dân và kết quả đúng bước",
+        "description": "Giám đốc thấy hồ sơ RED và ghi chú tại bước ghi nhận. Ở bước sau hồ sơ bị loại khỏi danh sách Giám đốc. Nhân viên phụ trách vẫn thấy hồ sơ RED ở bước sau cùng lý do và rejectedStep của lần từ chối trước.",
         "x-table": "3.39",
         "x-permission": "DIRECTOR, EMPLOYEE theo scope",
         "x-request": "?employeeId (DIRECTOR)&page&size&search&status",
-        "x-response": "items[{projectCitizenId,fullName,address,parcelCount,totalAreaM2,areaIncomplete,status,note,resultVersion,rejectedStep? (EMPLOYEE)}], phân trang",
+        "x-response": "{items:[{projectCitizenId:uuid,membershipId:uuid,fullName:string,address:string|null,identityKey:string,parcelCount:integer,totalAreaM2:number|null,areaIncomplete:boolean,status:GRAY|GREEN|RED,note:string|null,resultVersion:integer,rejectedStep?:integer|null}],page:integer,size:integer,total:integer}",
         "x-errors": "403 bước chưa tới; 404 ngoài scope; 400 n ngoài 1–12",
         "security": [
           {
@@ -163,11 +232,73 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "ID nhân viên. Bắt buộc cho Giám đốc khi đọc theo phạm vi nhân viên."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GRAY",
+                "GREEN",
+                "RED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 20
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "items[{projectCitizenId,fullName,address,parcelCount,totalAreaM2,areaIncomplete,status,note,resultVersion,rejectedStep? (EMPLOYEE)}], phân trang"
+            "description": "{items:[{projectCitizenId:uuid,membershipId:uuid,fullName:string,address:string|null,identityKey:string,parcelCount:integer,totalAreaM2:number|null,areaIncomplete:boolean,status:GRAY|GREEN|RED,note:string|null,resultVersion:integer,rejectedStep?:integer|null}],page:integer,size:integer,total:integer}"
+          },
+          "400": {
+            "description": "EMPLOYEE_REQUIRED, INVALID_STEP, INVALID_STATUS, INVALID_PAGE hoặc sai kiểu tham số"
+          },
+          "403": {
+            "description": "FORBIDDEN hoặc STEP_NOT_STARTED"
+          },
+          "404": {
+            "description": "OUT_OF_SCOPE hoặc chưa có lịch đã duyệt"
           }
         }
       }
@@ -315,17 +446,57 @@
         "x-table": "3.43",
         "x-permission": "DIRECTOR",
         "x-request": "?status=SUBMITTED&page&size",
-        "x-response": "items[{scheduleId,projectId,scope,submittedAt,version}], phân trang",
+        "x-response": "{items:[{scheduleId:uuid,projectId:uuid,projectName:string,revision:integer,scope:string,status:string,version:integer,submittedAt:date-time|null}],page:integer,size:integer,total:integer}",
         "x-errors": "403 sai role",
         "security": [
           {
             "Bearer": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "SUBMITTED"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 20
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "items[{scheduleId,projectId,scope,submittedAt,version}], phân trang"
+            "description": "{items:[{scheduleId:uuid,projectId:uuid,projectName:string,revision:integer,scope:string,status:string,version:integer,submittedAt:date-time|null}],page:integer,size:integer,total:integer}"
+          },
+          "400": {
+            "description": "INVALID_PAGE hoặc sai kiểu tham số"
+          },
+          "401": {
+            "description": "Chưa xác thực"
+          },
+          "403": {
+            "description": "FORBIDDEN"
           }
         }
       }
@@ -432,8 +603,21 @@
         "responses": {
           "200": {
             "description": "{projectCitizenId,stepNo,status,note,version,progress:{green,total,percent}}"
+          },
+          "403": {
+            "description": "FORBIDDEN hoặc STEP_NOT_STARTED"
+          },
+          "404": {
+            "description": "OUT_OF_SCOPE"
+          },
+          "409": {
+            "description": "Xung đột phiên bản hoặc bước bị khóa"
+          },
+          "422": {
+            "description": "Kết quả hoặc ghi chú không hợp lệ"
           }
-        }
+        },
+        "description": "Tiến độ trả về loại hộ RED từ bước ghi. percent là số hoặc null theo phạm vi phân công."
       }
     },
     "/statistics/employees": {
@@ -442,19 +626,116 @@
         "x-table": "3.47",
         "x-permission": "DIRECTOR",
         "x-request": "?employeeId&from&to&page&size",
-        "x-response": "{definitionStatus,asOf,items:[{employeeId,projectCount,completionRate?,results,history?}]}",
-        "x-errors": "422 bộ lọc sai; công thức chưa chốt trả null",
+        "x-response": "{definitionStatus:string,asOf:date-time,items:[{employeeId:uuid,projectCount:integer,completionRate:number|null,successfulStepResults:integer,citizenAssignments:integer,lateSteps:integer,dueSteps:integer,results:{green:integer,population:integer},history:[{projectId:uuid,name:string,identityKey:string|null,joinedAt:date-time,endedAt:date-time|null}]}],page:integer,size:integer,total:integer}",
+        "x-errors": "400 INVALID_PAGE hoặc sai kiểu tham số; 403 FORBIDDEN; 422 INVALID_PERIOD.",
         "security": [
           {
             "Bearer": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 20
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "{definitionStatus,asOf,items:[{employeeId,projectCount,completionRate?,results,history?}]}"
+            "description": "{definitionStatus:string,asOf:date-time,items:[{employeeId:uuid,projectCount:integer,completionRate:number|null,successfulStepResults:integer,citizenAssignments:integer,lateSteps:integer,dueSteps:integer,results:{green:integer,population:integer},history:[{projectId:uuid,name:string,identityKey:string|null,joinedAt:date-time,endedAt:date-time|null}]}],page:integer,size:integer,total:integer}",
+            "content": {
+              "application/json": {
+                "example": {
+                  "definitionStatus": "MEAN_12",
+                  "asOf": "2026-12-06T07:00:00Z",
+                  "page": 0,
+                  "size": 20,
+                  "total": 1,
+                  "items": [
+                    {
+                      "employeeId": "cfa48ad9-4bac-4ede-887c-fe7242fe8b9c",
+                      "projectCount": 1,
+                      "completionRate": 5,
+                      "successfulStepResults": 6,
+                      "citizenAssignments": 10,
+                      "lateSteps": 1,
+                      "dueSteps": 2,
+                      "results": {
+                        "green": 6,
+                        "population": 10
+                      },
+                      "history": [
+                        {
+                          "projectId": "b5ff4b4c-99db-4578-a6f8-be105dc2d922",
+                          "name": "Dự án mẫu",
+                          "identityKey": "MAU-01",
+                          "joinedAt": "2026-12-01T07:00:00Z",
+                          "endedAt": null
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_PAGE hoặc sai kiểu tham số"
+          },
+          "401": {
+            "description": "Chưa xác thực"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "422": {
+            "description": "INVALID_PERIOD khi from sau to"
           }
-        }
+        },
+        "description": "lateSteps và dueSteps là số nguyên trên các dự án mà nhân viên còn tham gia trong lịch sử đã lọc. Chỉ xét bước có mẫu số dương. dueSteps tính bước đã đến hạn; lateSteps tính bước của lịch duyệt đã quá hạn và còn hộ chưa hoàn thành. Mốc so sánh là asOf (UTC)."
       }
     },
     "/statistics/projects": {
@@ -463,19 +744,109 @@
         "x-table": "3.48",
         "x-permission": "DIRECTOR",
         "x-request": "?projectId&from&to&page&size",
-        "x-response": "{definitionStatus,asOf,items:[{projectId,progress?,successLeaders?,rateLeaders?,counts}]}",
-        "x-errors": "422 bộ lọc sai; Q06–08 chưa chốt không xếp hạng chính thức",
+        "x-response": "{definitionStatus:string,asOf:date-time,items:[{projectId:uuid,name:string,progress:number|null,successfulStepResults:integer,population:integer,successLeaders:Leader[],rateLeaders:Leader[],counts:{green:integer,population:integer,completedCitizens:integer,totalAreaM2:number}}],page:integer,size:integer,total:integer}; Leader={employeeId:uuid,population:integer,completed:integer,rate:number|null,successRank:integer,rateRank:integer}",
+        "x-errors": "400 INVALID_PAGE hoặc sai kiểu tham số; 403 FORBIDDEN; 422 INVALID_PERIOD.",
         "security": [
           {
             "Bearer": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 20
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "{definitionStatus,asOf,items:[{projectId,progress?,successLeaders?,rateLeaders?,counts}]}"
+            "description": "{definitionStatus:string,asOf:date-time,items:[{projectId:uuid,name:string,progress:number|null,successfulStepResults:integer,population:integer,successLeaders:Leader[],rateLeaders:Leader[],counts:{green:integer,population:integer,completedCitizens:integer,totalAreaM2:number}}],page:integer,size:integer,total:integer}; Leader={employeeId:uuid,population:integer,completed:integer,rate:number|null,successRank:integer,rateRank:integer}",
+            "content": {
+              "application/json": {
+                "example": {
+                  "definitionStatus": "MEAN_12",
+                  "asOf": "2026-12-06T07:00:00Z",
+                  "page": 0,
+                  "size": 20,
+                  "total": 1,
+                  "items": [
+                    {
+                      "projectId": "b5ff4b4c-99db-4578-a6f8-be105dc2d922",
+                      "name": "Dự án mẫu",
+                      "progress": null,
+                      "successfulStepResults": 0,
+                      "population": 0,
+                      "successLeaders": [],
+                      "rateLeaders": [],
+                      "counts": {
+                        "green": 0,
+                        "population": 0,
+                        "completedCitizens": 0,
+                        "totalAreaM2": 0
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_PAGE hoặc sai kiểu tham số"
+          },
+          "401": {
+            "description": "Chưa xác thực"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "422": {
+            "description": "INVALID_PERIOD khi from sau to"
           }
-        }
+        },
+        "description": "population và counts.population cùng đếm số hộ có phân công hiện hành trong phạm vi lọc. Hai danh sách dẫn đầu xếp hạng theo thành viên hiện hành của từng dự án và giữ đồng hạng."
       }
     },
     "/projects/{p}/memberships": {

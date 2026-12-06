@@ -1,7 +1,7 @@
 import React, { useReducer, useState } from 'react';
 import { api } from '../api/client.js';
 import { ActionForm, Box, Dialog, Feedback, Field, List, Loading, ScheduleBadge, Table, Title, dateTime,
-  useDetail, useProjectNames } from '../components/ui.jsx';
+  useDetail } from '../components/ui.jsx';
 import { Icon } from '../components/icons.jsx';
 
 const stepLabel = number => 'Bước ' + String(number).padStart(2, '0');
@@ -59,7 +59,6 @@ export default function ScheduleQueue() {
   const [message, setMessage] = useState('');
   const [revision, reload] = useReducer(value => value + 1, 0);
   const detail = useDetail(selected && '/schedules/' + selected, revision);
-  const names = useProjectNames();
   async function decide(action, body) {
     try {
       await api('/schedules/' + selected + '/' + action, { method: 'POST', body: { version: detail.data.version, ...body } });
@@ -81,7 +80,7 @@ export default function ScheduleQueue() {
       <Box title="Danh sách đề nghị duyệt" icon="calendar">
         <List path="/schedules?status=SUBMITTED" refresh={revision} empty="Hiện không có lịch nào đang chờ duyệt.">
           {items => <Table label="Lịch đang chờ duyệt" head={['Dự án', 'Phiên bản', 'Gửi lúc', '']} rows={items.map(entry => [
-            entry.scheduleId, <strong>{entry.projectName || names[entry.projectId] || entry.projectId}</strong>, entry.revision, dateTime(entry.submittedAt),
+            entry.scheduleId, <strong>{entry.projectName || entry.projectId}</strong>, entry.revision, dateTime(entry.submittedAt),
             <button type="button" className="text-button" onClick={() => setSelected(entry.scheduleId)}>Xem lịch <Icon name="chevron" size={16} /></button>,
           ])} />}
         </List>

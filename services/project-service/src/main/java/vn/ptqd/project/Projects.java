@@ -91,7 +91,8 @@ class Projects {
         return s.page("""
             SELECT p.id,p.name,p.identity_key AS "identityKey",p.document_ref AS "documentRef",p.created_by AS "createdBy",m.id AS "membershipId",
                    coalesce((SELECT status FROM schedule WHERE project_id=p.id ORDER BY revision DESC LIMIT 1),'NONE') AS "scheduleStatus",
-                   (SELECT avg(100.0*n.green/nullif(n.total,0)) FROM member_progress n WHERE n.membership_id=m.id) progress,
+                   (SELECT avg(CASE WHEN n.assigned=0 THEN NULL WHEN n.total=0 THEN 100.0 ELSE 100.0*n.green/n.total END)
+                      FROM member_progress n WHERE n.membership_id=m.id) progress,
                    'MEAN_12' AS "formulaStatus"
             FROM membership m JOIN project p ON p.id=m.project_id WHERE employee_id=? AND (? OR ended_at IS NULL)
             ORDER BY p.created_at DESC,p.id

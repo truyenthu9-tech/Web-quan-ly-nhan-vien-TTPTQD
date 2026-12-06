@@ -11,6 +11,12 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @Transactional
 class Progress {
+    static final String STEP_WINDOWS = """
+            LEFT JOIN schedule app ON app.project_id=n.project_id AND app.status='APPROVED'
+            LEFT JOIN step_window aw ON aw.schedule_id=app.id AND aw.step_no=n.step_no
+            LEFT JOIN LATERAL (SELECT id FROM schedule WHERE project_id=n.project_id ORDER BY revision DESC LIMIT 1) latest ON app.id IS NULL
+            LEFT JOIN step_window lw ON lw.schedule_id=latest.id AND lw.step_no=n.step_no
+        """;
     private final ProjectStore store;
     private final boolean inclusive;
     private final BigDecimal target;
@@ -26,21 +32,19 @@ class Progress {
         this.target=target;
         this.formula=formula;
     }
-    static BigDecimal percentage(long green,long total) {
-        return total==0?null:BigDecimal.valueOf(green).multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(total),8,RoundingMode.HALF_UP);
+    static BigDecimal percentage(long green,long total,long assigned) {
+        if (assigned==0) return null;
+        return total==0?BigDecimal.valueOf(100):BigDecimal.valueOf(green).multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(total),8,RoundingMode.HALF_UP);
     }
     boolean past(OffsetDateTime now,OffsetDateTime end) {return inclusive?now.isAfter(end):!now.isBefore(end);}
-    Map<String,Object> state(int step,long green,long total,OffsetDateTime start,OffsetDateTime end,OffsetDateTime now,boolean approved) {
+    Map<String,Object> state(int step,long green,long total,long assigned,OffsetDateTime start,OffsetDateTime end,OffsetDateTime now,boolean approved) {
         boolean overdue=approved && end!=null && past(now,end);
-        String color=total>0 && green==total?"GREEN":overdue && total>0 && BigDecimal.valueOf(green).multiply(BigDecimal.valueOf(2)).compareTo(BigDecimal.valueOf(total))<0?"RED":"GRAY";
+        String color=assigned>0 && green==total?"GREEN":overdue && total>0 && BigDecimal.valueOf(green).multiply(BigDecimal.valueOf(2)).compareTo(BigDecimal.valueOf(total))<0?"RED":"GRAY";
         Map<String,Object> result=new LinkedHashMap<>();
-        result.put("stepNo",step);result.put("green",green);result.put("total",total);result.put("percent",percentage(green,total));
+        result.put("stepNo",step);result.put("green",green);result.put("total",total);result.put("percent",percentage(green,total,assigned));
         result.put("color",color);result.put("overdue",overdue);result.put("accessible",approved && start!=null && !now.isBefore(start));
         result.put("start",start);result.put("end",end);
         return result;
-    }
-    Map<String,Object> state(int step,long green,long total,OffsetDateTime start,OffsetDateTime end,OffsetDateTime now) {
-        return state(step,green,total,start,end,now,true);
     }
     UUID membership(UUID p, UUID employee) {return store.member(p,Actor.current().scope(employee),false);}
     private Map<String,Object> window(UUID p,int n){
@@ -60,14 +64,12 @@ class Progress {
         OffsetDateTime now=OffsetDateTime.now(ZoneOffset.UTC);
         var data=store.db.query("""
             SELECT n.step_no,n.green,n.total,coalesce(aw.starts_at,lw.starts_at) AS starts_at,
-                   coalesce(aw.ends_at,lw.ends_at) AS ends_at,(app.id IS NOT NULL) AS has_approved
+                   coalesce(aw.ends_at,lw.ends_at) AS ends_at,(app.id IS NOT NULL) AS has_approved,n.assigned
             FROM member_progress n
-            LEFT JOIN schedule app ON app.project_id=n.project_id AND app.status='APPROVED'
-            LEFT JOIN step_window aw ON aw.schedule_id=app.id AND aw.step_no=n.step_no
-            LEFT JOIN LATERAL (SELECT id FROM schedule WHERE project_id=n.project_id ORDER BY revision DESC LIMIT 1) latest ON app.id IS NULL
-            LEFT JOIN step_window lw ON lw.schedule_id=latest.id AND lw.step_no=n.step_no
+            """+STEP_WINDOWS+"""
             WHERE n.membership_id=? ORDER BY n.step_no
-            """,(r,i)->state(r.getInt(1),r.getLong(2),r.getLong(3),r.getObject(4,OffsetDateTime.class),r.getObject(5,OffsetDateTime.class),now,r.getBoolean(6)),m);
+            """,(r,i)->state(r.getInt("step_no"),r.getLong("green"),r.getLong("total"),r.getLong("assigned"),
+                r.getObject("starts_at",OffsetDateTime.class),r.getObject("ends_at",OffsetDateTime.class),now,r.getBoolean("has_approved")),m);
         Map<String,Object> out=new LinkedHashMap<>();
         out.put("projectId",p);out.put("scope",m);out.put("formulaStatus",formula);
         out.put("projectProgress",aggregate(data));out.put("steps",data);return out;
@@ -94,7 +96,7 @@ class Progress {
                 LEFT JOIN step_result r ON r.project_citizen_id=pc.id AND r.step_no=?
                 CROSS JOIN LATERAL (SELECT count(*) parcels,sum(area_m2) area,count(*)<>count(area_m2) incomplete FROM parcel z WHERE z.project_citizen_id=pc.id) x
                 WHERE a.membership_id=? AND a.ended_at IS NULL AND strpos(lower(c.full_name),lower(?))>0
-                  AND NOT EXISTS (SELECT 1 FROM step_result rej WHERE rej.project_citizen_id=pc.id AND rej.step_no<=? AND rej.status='RED')
+                  AND NOT EXISTS (SELECT 1 FROM step_result rej WHERE rej.project_citizen_id=pc.id AND rej.step_no<? AND rej.status='RED')
                   AND (?='' OR coalesce(r.status,'GRAY')=?)
                 ORDER BY c.full_name,pc.id
                 """,page,size,n,member,search,n,Objects.toString(status,""),Objects.toString(status,""));
@@ -175,8 +177,9 @@ class Progress {
             INSERT INTO result_history(project_citizen_id,step_no,actor_id,old_value,new_value,result_version)
             VALUES(?,?,?,?::jsonb,?::jsonb,?)
             """,pc,n,actor.id(),previous.isEmpty()?null:store.encode(previous.getFirst()),store.encode(out),version+1);
-        var step=store.one("SELECT green,total FROM member_progress WHERE membership_id=? AND step_no=?",m,n);
-        step.put("percent",percentage(((Number)step.get("green")).longValue(),((Number)step.get("total")).longValue()));
+        var step=store.one("SELECT green,total,assigned FROM member_progress WHERE membership_id=? AND step_no=?",m,n);
+        long assigned=((Number)step.remove("assigned")).longValue();
+        step.put("percent",percentage(((Number)step.get("green")).longValue(),((Number)step.get("total")).longValue(),assigned));
         out.put("progress",step);
         return out;
     }
@@ -229,12 +232,12 @@ class Progress {
                 SELECT w.step_no,
                        count(*) FILTER(WHERE o.status='GREEN' AND NOT EXISTS(SELECT 1 FROM outcomes rej WHERE rej.project_citizen_id=a.project_citizen_id AND rej.step_no<=w.step_no AND rej.status='RED')) AS green,
                        count(a.project_citizen_id) FILTER(WHERE NOT EXISTS(SELECT 1 FROM outcomes rej WHERE rej.project_citizen_id=a.project_citizen_id AND rej.step_no<=w.step_no AND rej.status='RED')) AS total,
-                       w.starts_at,w.ends_at
+                       count(a.project_citizen_id) AS assigned,w.starts_at,w.ends_at
                 FROM step_window w LEFT JOIN population a ON a.project_id=?
                 LEFT JOIN outcomes o ON o.project_citizen_id=a.project_citizen_id AND o.step_no=w.step_no
                 WHERE w.schedule_id=? GROUP BY w.step_no,w.starts_at,w.ends_at ORDER BY w.step_no
-                """,(r,i)->state(r.getInt("step_no"),r.getLong("green"),r.getLong("total"),
-                r.getObject("starts_at",OffsetDateTime.class),r.getObject("ends_at",OffsetDateTime.class),cutoff),
+            """,(r,i)->state(r.getInt("step_no"),r.getLong("green"),r.getLong("total"),r.getLong("assigned"),
+                r.getObject("starts_at",OffsetDateTime.class),r.getObject("ends_at",OffsetDateTime.class),cutoff,true),
                 cutoff,p.get("projectId"),p.get("scheduleId"));
             p.put("steps",data);
             p.put("members",store.db.queryForList("""

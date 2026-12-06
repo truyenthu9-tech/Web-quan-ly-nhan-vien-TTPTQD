@@ -3,27 +3,13 @@ import { api, params } from '../api/client.js';
 import { ActionForm, Badge, Box, Dialog, Empty, Feedback, Field, List, Loading, Meter, ScheduleBadge,
   SearchField, Segments, Table, Title, dateTime, useDebounced, useDetail, useEmployeeNames } from '../components/ui.jsx';
 import { Icon } from '../components/icons.jsx';
+import WorkflowSteps, { stepLabel } from '../components/WorkflowSteps.jsx';
 import { ScheduleEditor } from './schedules.jsx';
 import Imports from './imports.jsx';
 import ProjectCitizens from './citizens.jsx';
 
 const outcomes = { GRAY: 'Chưa xong', GREEN: 'Thành công', RED: 'Từ chối / vướng mắc' };
 const tones = { GREEN: 'success', RED: 'danger' };
-const stepNames = {
-  1: 'Tiếp nhận hồ sơ, xây dựng kế hoạch, ban hành kế hoạch',
-  2: 'Triển khai cơ chế bồi thường hỗ trợ',
-  3: 'Xác lập hồ sơ giải phóng mặt bằng',
-  4: 'Lập dự thảo phương án',
-  5: 'Công khai dự thảo phương án tại trụ sở UBND xã và nhà văn hoá thôn',
-  6: 'Họp kết thúc công khai dự thảo phương án',
-  7: 'Sau khi dân đồng ý Trình phê duyệt phương án',
-  8: 'UBND xã phê duyệt',
-  9: 'Mời công dân đến UBND xã nhận tiền đền bù',
-  10: 'Đề nghị ban hành quyết định thu hồi đất',
-  11: 'Bàn giao quyết định cho người có đất cần thu hồi',
-  12: 'Bàn giao mặt bằng cho chủ đầu tư',
-};
-const stepLabel = number => 'Bước ' + String(number).padStart(2, '0');
 const initials = name => name?.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase() || 'NV';
 
 function Overview({ navigate, revision }) {
@@ -199,37 +185,30 @@ function Progress({ projectId, employeeId, director }) {
   if (error) return <><Feedback retry={reload}>{error.message}</Feedback><ProjectCitizens projectId={projectId} director={director} onChanged={reload} /></>;
   if (!data) return <Loading>Đang tải tiến độ…</Loading>;
   return <>
-    <Box title="Quy trình 12 bước" icon="map" actions={<Meter value={data.projectProgress} label="Tiến độ phạm vi đang xem" />}>
-      <div className="step-list">{data.steps.map(item => <button type="button" className="step-row" key={item.stepNo}
-        disabled={!item.accessible} aria-pressed={step === item.stepNo} onClick={() => {
-          setStep(item.stepNo);
-          requestAnimationFrame(() => citizenPanel.current?.scrollIntoView({ block: 'nearest' }));
-        }}>
-        <span className="step-main">
-          <strong className="step-number">
-            Bước {item.stepNo}{stepNames[item.stepNo] && ' : ' + stepNames[item.stepNo]}
-          </strong>
-          <small>{item.start || item.startsAt ? dateTime(item.start ?? item.startsAt) + ' → ' + dateTime(item.end ?? item.endsAt) : 'Chưa có thời gian hiệu lực'}</small>
-        </span>
-        <Badge tone={tones[item.color] ?? (item.overdue ? 'warning' : 'neutral')}>
-          {item.color === 'GREEN' ? 'Hoàn thành' : item.overdue ? 'Quá hạn' : item.accessible ? 'Đã mở' : 'Chưa mở'}
-        </Badge>
-        <Meter value={item.percent} label={'Tiến độ ' + stepLabel(item.stepNo)} tone={tones[item.color]} />
-      </button>)}</div>
+    <Box title="Quy trình 12 bước" icon="map" actions={<div className="inline">
+      <Meter value={data.projectProgress} label="Tiến độ phạm vi đang xem" />
+      <button type="button" onClick={reload}><Icon name="refresh" size={16} />Làm mới tiến độ</button>
+    </div>}>
+      <WorkflowSteps steps={data.steps} selectedStep={step} onOpen={stepNo => {
+        setStep(stepNo);
+        requestAnimationFrame(() => citizenPanel.current?.scrollIntoView({ block: 'nearest' }));
+      }} renderSchedule={item => <small>{item.start || item.startsAt
+        ? dateTime(item.start ?? item.startsAt) + ' → ' + dateTime(item.end ?? item.endsAt)
+        : 'Chưa có thời gian hiệu lực'}</small>} />
     </Box>
     <ProjectCitizens projectId={projectId} director={director} onChanged={reload} />
     {step && <div ref={citizenPanel}>
-      <Citizens key={step + '-' + revision} projectId={projectId} employeeId={employeeId} step={step} director={director} onSaved={reload} />
+      <Citizens key={JSON.stringify([projectId, employeeId, step])} projectId={projectId} employeeId={employeeId}
+        step={step} director={director} refresh={revision} onSaved={reload} />
     </div>}
   </>;
 }
 
-function Citizens({ projectId, employeeId, step, director, onSaved }) {
+function Citizens({ projectId, employeeId, step, director, refresh, onSaved }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [entry, setEntry] = useState(null);
   const [resultStatus, setResultStatus] = useState('GRAY');
-  const [revision, reload] = useReducer(value => value + 1, 0);
   const term = useDebounced(search);
   const path = '/projects/' + projectId + '/steps/' + step + '/citizens';
   return <Box title={stepLabel(step) + ' · Người dân và thửa đất'} icon="users">
@@ -239,7 +218,7 @@ function Citizens({ projectId, employeeId, step, director, onSaved }) {
         <option value="">Tất cả kết quả</option>{Object.entries(outcomes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
     </div>
-    <List path={path + params({ employeeId, search: term, status })} refresh={revision} empty="Không có hồ sơ phù hợp trong bước này.">
+    <List path={path + params({ employeeId, search: term, status })} refresh={refresh} empty="Không có hồ sơ phù hợp trong bước này.">
       {items => <Table label="Người dân và thửa đất" head={['Người dân', 'Số thửa', 'Diện tích (m²)', 'Kết quả', '']} rows={items.map(person => [
         person.projectCitizenId, <div className="row-title"><strong>{person.fullName}</strong><small>{person.identityKey}</small></div>,
         person.parcelCount, person.totalAreaM2 == null ? 'Chưa xác định' : person.totalAreaM2 + (person.areaIncomplete ? ' (chưa đủ)' : ''),
@@ -260,7 +239,7 @@ function Citizens({ projectId, employeeId, step, director, onSaved }) {
         const note = body.note.trim();
         if (body.status === 'RED' && !note) throw new Error('Vui lòng nhập lý do từ chối hoặc vướng mắc vào ô Ghi chú.');
         await api(path + '/' + entry.projectCitizenId + '/result', { method: 'PUT', body: { ...body, note, version: entry.resultVersion } });
-        setEntry(null); reload(); onSaved();
+        setEntry(null); onSaved();
       }}>
         <label className="field">Kết quả<select name="status" value={resultStatus} onChange={event => setResultStatus(event.target.value)}>
           {Object.entries(outcomes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

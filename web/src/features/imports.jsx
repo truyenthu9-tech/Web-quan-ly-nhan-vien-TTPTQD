@@ -1,6 +1,6 @@
 import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { api } from '../api/client.js';
-import { ActionForm, Badge, Box, Dialog, Feedback, Field, List, Loading, Segments, Table, useDetail } from '../components/ui.jsx';
+import { ActionForm, Badge, Box, Dialog, Feedback, Field, List, Loading, Pagination, SearchField, Segments, Table, useDetail } from '../components/ui.jsx';
 import { Icon } from '../components/icons.jsx';
 
 const fields = {
@@ -67,6 +67,7 @@ const warningBadges = {
   AI_REVIEWED: ['Đã rà soát gợi ý AI', 'success'],
 };
 const STRICT_ERROR_CODES = new Set(['NOT_FOUND', 'INVALID_FORMAT', 'UNREADABLE', 'CHAR_MISMATCH', 'NEGATIVE_AREA']);
+const MAX_IDENTITY_KEY_LENGTH = 200;
 const PRESET_PREFIX = 'ptqd:import-preset:';
 const pending = status => ['QUEUED', 'PROCESSING', 'CONFIRMING'].includes(status);
 const issueLabel = code => issueMessages[code] ?? (code?.startsWith('MISSING_') ? 'Thiếu ' + (fields[code.slice(8)] ?? 'trường bắt buộc') : code);
@@ -159,7 +160,7 @@ function normalizeAreaInput(text) {
 }
 
 function autoIdentityKey(row) {
-  return row.draftData?.identityKey || ('HS-' + row.rowId.slice(0, 8).toUpperCase());
+  return row.draftData?.identityKey ?? ('HS-' + row.rowId.slice(0, 8).toUpperCase());
 }
 
 function rowMissingFields(row) {
@@ -294,6 +295,9 @@ function RowDialog({ row, editable, stale, project, save, onClose }) {
         remainingAreaM2: values.remainingAreaM2 === (row.draftData?.remainingAreaM2 ?? '')
           ? String(values.remainingAreaM2) : normalizeAreaInput(String(values.remainingAreaM2)),
       };
+      if (draft.identityKey.length > MAX_IDENTITY_KEY_LENGTH || /[\x00-\x1f\x7f-\x9f]/.test(draft.identityKey)) {
+        throw new Error('Mã hồ sơ dài tối đa 200 ký tự và không chứa ký tự điều khiển.');
+      }
       draft.parcelAndSheet = formatParcelAndSheet(draft);
       await save(draft, sourceReviewed);
     } catch (err) {
@@ -327,7 +331,7 @@ function RowDialog({ row, editable, stale, project, save, onClose }) {
               <td><label htmlFor={'row-field-' + key}>{label}</label></td>
               <td>
                 <input id={'row-field-' + key} type="text"
-                  readOnly={key === 'identityKey' || key === 'projectName' || !canEdit}
+                  readOnly={key === 'projectName' || !canEdit}
                   disabled={busy}
                   aria-label={label}
                   inputMode={key.endsWith('M2') ? 'decimal' : undefined}
@@ -358,6 +362,21 @@ function RowDialog({ row, editable, stale, project, save, onClose }) {
   </Dialog>;
 }
 
+function FilteredRows({ items, children }) {
+  const [page, setPage] = useState(0);
+  const pageSize = 10;
+  const lastPage = Math.max(0, Math.ceil(items.length / pageSize) - 1);
+  useEffect(() => {
+    if (page > lastPage) setPage(lastPage);
+  }, [lastPage, page]);
+  const currentPage = Math.min(page, lastPage);
+  const start = currentPage * pageSize;
+  return <>
+    {items.length ? children(items.slice(start, start + pageSize)) : <p className="muted">Không có dòng nào khớp bộ lọc này.</p>}
+    <Pagination page={currentPage} pageSize={pageSize} total={items.length} hasNext={currentPage < lastPage} onPageChange={setPage} />
+  </>;
+}
+
 function Batch({ id, onChanged, project }) {
   const [revision, reload] = useReducer(value => value + 1, 0);
   const [localRevision, setLocalRevision] = useState(null);
@@ -367,6 +386,7 @@ function Batch({ id, onChanged, project }) {
   const [allRows, setAllRows] = useState([]);
   const [allRowsError, setAllRowsError] = useState(null);
   const [rowFilter, setRowFilter] = useState('ALL');
+  const [rowSearch, setRowSearch] = useState('');
   const [mergingKey, setMergingKey] = useState(null);
   const [mergeError, setMergeError] = useState(null);
   const previousStatus = useRef(null);
@@ -409,7 +429,7 @@ function Batch({ id, onChanged, project }) {
   if (error) return <Feedback retry={reload}>{error.message}</Feedback>;
   if (!data) return <Loading>Đang tải lô tài liệu…</Loading>;
   const editable = data.status === 'REVIEW' && !processing && !updating;
-  const rowsVisible = data.status === 'REVIEW' || data.status === 'CONFIRMED';
+  const rowsVisible = ['REVIEW', 'CONFIRMING', 'CONFIRMED'].includes(data.status);
 
   async function runDuplicateAndCompletenessCheck() {
     const rows = await fetchAllBatchRows(path);
@@ -498,15 +518,19 @@ function Batch({ id, onChanged, project }) {
       })} />;
   }
 
-  const filteredItems = rowFilter === 'MISSING'
-    ? allRows.filter(row => rowHasStrictErrors(row))
-    : rowFilter === 'WARNINGS'
-      ? allRows.filter(row => rowWarnings(row).length > 0)
-      : rowFilter === 'AI'
-        ? allRows.filter(row => row.draftData?._aiParsed === 'true')
-        : rowFilter === 'PUBLIC'
-          ? allRows.filter(row => row.draftData?._publicLand === 'true')
-          : null;
+  const term = rowSearch.trim().toLocaleLowerCase('vi');
+  const matchesCategory = {
+    ALL: () => true,
+    MISSING: rowHasStrictErrors,
+    WARNINGS: row => rowWarnings(row).length > 0,
+    AI: row => row.draftData?._aiParsed === 'true',
+    PUBLIC: row => row.draftData?._publicLand === 'true',
+  };
+  const filteredItems = rowFilter !== 'ALL' || term
+    ? allRows.filter(row => matchesCategory[rowFilter](row) && [
+      row.draftData?.fullName, autoIdentityKey(row), row.draftData?.locality, row.draftData?.address,
+    ].some(value => String(value ?? '').toLocaleLowerCase('vi').includes(term)))
+    : null;
 
   return <Box title="Dữ liệu đã trích xuất" icon="file" actions={<ImportStatus status={data.status} />}>
     {data.error && <Feedback>{issueLabel(printable(data.error))}</Feedback>}
@@ -515,17 +539,20 @@ function Batch({ id, onChanged, project }) {
     {rowsVisible && allRowsError && <Feedback retry={reload}>
       Không thể tải số liệu tổng hợp của lô. {allRowsError}
     </Feedback>}
-    {rowsVisible && allRows.length > 0 && (missingCount > 0 || warningCount > 0 || aiCount > 0 || publicCount > 0) && (
-      <Segments label="Lọc dòng trích xuất" active={rowFilter} onChange={setRowFilter} items={[
-        ['ALL', `Tất cả (${allRows.length})`],
-        ...(missingCount > 0 ? [['MISSING', `Cần xử lý lỗi (${missingCount})`]] : []),
-        ...(warningCount > 0 ? [['WARNINGS', `Có cảnh báo (${warningCount})`]] : []),
-        ...(aiCount > 0 ? [['AI', `AI gợi ý (${aiCount})`]] : []),
-        ...(publicCount > 0 ? [['PUBLIC', `Đất công (${publicCount})`]] : []),
-      ]} />
-    )}
+    {rowsVisible && <div className="filter-bar import-row-filters">
+      <SearchField label="Tìm dòng nhập" value={rowSearch} onChange={setRowSearch} />
+      {(rowFilter !== 'ALL' || missingCount > 0 || warningCount > 0 || aiCount > 0 || publicCount > 0) && (
+        <Segments label="Lọc dòng trích xuất" active={rowFilter} onChange={setRowFilter} items={[
+          ['ALL', `Tất cả (${allRows.length})`],
+          ...(missingCount > 0 || rowFilter === 'MISSING' ? [['MISSING', `Cần xử lý lỗi (${missingCount})`]] : []),
+          ...(warningCount > 0 || rowFilter === 'WARNINGS' ? [['WARNINGS', `Có cảnh báo (${warningCount})`]] : []),
+          ...(aiCount > 0 || rowFilter === 'AI' ? [['AI', `AI gợi ý (${aiCount})`]] : []),
+          ...(publicCount > 0 || rowFilter === 'PUBLIC' ? [['PUBLIC', `Đất công (${publicCount})`]] : []),
+        ]} />
+      )}
+    </div>}
     {rowsVisible && (filteredItems
-      ? (filteredItems.length ? renderRowsTable(filteredItems) : <p className="muted">Không có dòng nào khớp bộ lọc này.</p>)
+      ? <FilteredRows key={JSON.stringify([rowFilter, term])} items={filteredItems}>{renderRowsTable}</FilteredRows>
       : <List listRef={rowListRef} path={path + '/rows'} refresh={revision} empty="Không có dòng nào trong lô này.">
           {items => renderRowsTable(items)}
         </List>)}
@@ -550,6 +577,7 @@ function Batch({ id, onChanged, project }) {
         ? { ...r, draftData: nextDraft, validation: updated?.validation ?? [] }
         : r));
       setEdit(null); setCheckResult(null);
+      changed();
     }} />}
     {editable && selectedStrictErrorIds.length > 0 && (
       <Feedback tone="error">

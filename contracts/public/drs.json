@@ -16,7 +16,7 @@
         "x-permission": "EMPLOYEE là thành viên",
         "x-request": "multipart/form-data file; options? (JSON ImportOptions, useAi mặc định false)",
         "x-response": "{fileName,fileType,aiAvailable,aiUsed,sheets[]}",
-        "x-errors": "413 quá giới hạn cấu hình; 415 sai loại; 422 tệp nguy hiểm hoặc không có bảng",
+        "x-errors": "413 vượt giới hạn multipart, kích thước tệp hoặc tổng dữ liệu Office sau giải nén; 415 sai loại; 422 cấu trúc/nội dung ngoài phạm vi hoặc không có bảng",
         "security": [
           {
             "Bearer": []
@@ -35,6 +35,18 @@
         "responses": {
           "200": {
             "description": "{fileName,fileType,aiAvailable,aiUsed,sheets[]}"
+          },
+          "403": {
+            "description": "Vai trò hoặc phạm vi dự án sai"
+          },
+          "413": {
+            "description": "Vượt giới hạn tệp, multipart hoặc dữ liệu Office sau giải nén"
+          },
+          "415": {
+            "description": "Loại tệp không hỗ trợ"
+          },
+          "422": {
+            "description": "Tệp hoặc cấu hình nhập không hợp lệ"
           }
         }
       }
@@ -46,7 +58,7 @@
         "x-permission": "EMPLOYEE là thành viên",
         "x-request": "multipart/form-data file, options? (JSON ImportOptions, useAi mặc định false); Idempotency-Key",
         "x-response": "{batchId,status:QUEUED,revision}",
-        "x-errors": "413 quá giới hạn cấu hình; 415 sai loại; 422 tệp nguy hiểm; 409 khóa đã dùng cho tệp hoặc cấu hình khác",
+        "x-errors": "413 vượt giới hạn multipart, kích thước tệp hoặc tổng dữ liệu Office sau giải nén; 415 sai loại; 422 cấu trúc/nội dung ngoài phạm vi; 409 khóa đã dùng cho tệp hoặc cấu hình khác",
         "security": [
           {
             "Bearer": []
@@ -65,6 +77,18 @@
         "responses": {
           "202": {
             "description": "{batchId,status:QUEUED,revision}"
+          },
+          "403": {
+            "description": "Vai trò hoặc phạm vi dự án sai"
+          },
+          "413": {
+            "description": "Vượt giới hạn tệp, multipart hoặc dữ liệu Office sau giải nén"
+          },
+          "415": {
+            "description": "Loại tệp không hỗ trợ"
+          },
+          "422": {
+            "description": "Tệp hoặc cấu hình nhập không hợp lệ"
           }
         }
       },
@@ -131,6 +155,12 @@
         "responses": {
           "200": {
             "description": "{batchId,status,revision,validationSummary,error?}"
+          },
+          "403": {
+            "description": "Vai trò không phải EMPLOYEE"
+          },
+          "404": {
+            "description": "Lô ngoài phạm vi người gọi hoặc không có dòng hợp lệ"
           }
         }
       }
@@ -161,6 +191,12 @@
         "responses": {
           "200": {
             "description": "items[{rowId,sourceLocator,rawData,draftData,validation}], phân trang"
+          },
+          "403": {
+            "description": "Vai trò không phải EMPLOYEE"
+          },
+          "404": {
+            "description": "Lô ngoài phạm vi người gọi hoặc không có dòng hợp lệ"
           }
         }
       }
@@ -170,9 +206,9 @@
         "summary": "UC12 – Hiệu chỉnh dòng nháp",
         "x-table": "3.58",
         "x-permission": "EMPLOYEE chủ lô",
-        "x-request": "{draftData,revision,sourceReviewed?}",
+        "x-request": "{draftData,revision,sourceReviewed?}; draftData.identityKey nếu gửi phải là chuỗi, bỏ khoảng trắng đầu/cuối, tối đa 200 ký tự, không chứa ký tự điều khiển",
         "x-response": "{rowId,draftData,validation,revision}",
-        "x-errors": "409 revision cũ/đang confirm; 422 kiểu dữ liệu sai",
+        "x-errors": "404 lô không thuộc người gọi hoặc dòng không còn sửa được; 409 revision cũ/lô không ở REVIEW; 422 bản nháp hoặc mã hồ sơ không hợp lệ",
         "security": [
           {
             "Bearer": []
@@ -199,6 +235,58 @@
         "responses": {
           "200": {
             "description": "{rowId,draftData,validation,revision}"
+          },
+          "403": {
+            "description": "Vai trò không phải EMPLOYEE"
+          },
+          "404": {
+            "description": "Lô ngoài phạm vi người gọi hoặc không có dòng hợp lệ"
+          },
+          "409": {
+            "description": "Revision cũ hoặc lô không ở REVIEW"
+          },
+          "422": {
+            "description": "Bản nháp hoặc mã hồ sơ không hợp lệ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "draftData",
+                  "revision"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "sourceReviewed": {
+                    "type": "boolean"
+                  },
+                  "draftData": {
+                    "type": "object",
+                    "properties": {
+                      "identityKey": {
+                        "type": "string",
+                        "description": "Tối đa 200 ký tự sau khi bỏ khoảng trắng đầu và cuối."
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "revision": 4,
+                "sourceReviewed": true,
+                "draftData": {
+                  "identityKey": "HOGIA-001",
+                  "fullName": "Hộ mẫu"
+                }
+              }
+            }
           }
         }
       }
@@ -229,6 +317,18 @@
         "responses": {
           "200": {
             "description": "{revision,validRows,issues:[{rowId,code,candidates?}]}"
+          },
+          "403": {
+            "description": "Vai trò không phải EMPLOYEE"
+          },
+          "404": {
+            "description": "Lô ngoài phạm vi người gọi hoặc không có dòng hợp lệ"
+          },
+          "409": {
+            "description": "Revision cũ hoặc lô chưa cho kiểm tra"
+          },
+          "503": {
+            "description": "Project không khả dụng"
           }
         }
       }
@@ -240,7 +340,7 @@
         "x-permission": "EMPLOYEE chủ lô",
         "x-request": "{revision,confirmedRowIds}; Idempotency-Key",
         "x-response": "{batchId,status:CONFIRMING,revision}",
-        "x-errors": "409 lô/phiên bản sai; 422 dòng chưa hợp lệ; kết quả qua GET batch",
+        "x-errors": "404 lô không thuộc người gọi; 409 revision/lô không ở REVIEW; 422 dòng chưa hợp lệ hoặc các dòng có cùng mã nhưng thông tin hộ mâu thuẫn; kết quả qua GET batch",
         "security": [
           {
             "Bearer": []
@@ -259,6 +359,18 @@
         "responses": {
           "202": {
             "description": "{batchId,status:CONFIRMING,revision}"
+          },
+          "403": {
+            "description": "Vai trò không phải EMPLOYEE"
+          },
+          "404": {
+            "description": "Lô ngoài phạm vi người gọi hoặc không có dòng hợp lệ"
+          },
+          "409": {
+            "description": "Revision cũ hoặc lô không ở REVIEW"
+          },
+          "422": {
+            "description": "Dòng chưa hợp lệ hoặc hồ sơ cùng mã có thông tin mâu thuẫn"
           }
         }
       }

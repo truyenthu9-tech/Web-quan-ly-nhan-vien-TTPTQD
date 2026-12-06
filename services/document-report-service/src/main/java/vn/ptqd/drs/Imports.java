@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.*;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 import java.util.*;
 import java.io.*;
@@ -21,13 +22,19 @@ import static vn.ptqd.drs.Remote.error;
 
 @Service
 class Imports {
+    private static final int MAX_IDENTITY_KEY_LENGTH=200;
     record Batch(UUID id, UUID projectId,UUID ownerId,UUID fileRef,String name,String status,long revision,String lastError){}
     record Row(UUID rowId,JsonNode sourceLocator,JsonNode rawData,JsonNode draftData,JsonNode validation,boolean confirmed){}
     static final RowMapper<Batch> BATCH=(r,i)->new Batch(r.getObject("id",UUID.class),r.getObject("project_id",UUID.class),r.getObject("owner_id",UUID.class),
             r.getObject("file_ref",UUID.class),r.getString("original_name"),r.getString("status"),r.getLong("revision"),r.getString("last_error"));
     final Jobs jobs; final JdbcTemplate db; final Remote remote; final DocumentExtractor office; final Path files;
-    Imports(Jobs jobs,JdbcTemplate db,Remote remote,DocumentExtractor office,@Value("${drs.files}") String files){
+    private final int maxFileBytes;
+    Imports(Jobs jobs,JdbcTemplate db,Remote remote,DocumentExtractor office,@Value("${drs.files}") String files,
+            @Value("${spring.servlet.multipart.max-file-size}") String fileLimit){
         this.jobs=jobs;this.db=db;this.remote=remote;this.office=office;this.files=Path.of(files).toAbsolutePath().normalize();
+        long limit=DataSize.parse(fileLimit).toBytes();
+        if(limit<1 || limit>=Integer.MAX_VALUE) throw new IllegalArgumentException("Invalid import file size limit");
+        this.maxFileBytes=(int)limit;
     }
     static void key(String k){if(k==null || k.isBlank() || k.length()>180)throw error(400,"Idempotency-Key không hợp lệ");}
     static int offset(int page,int size){if(page<0 || size<1 || size>200 || (long)page*size>Integer.MAX_VALUE)throw error(400,"Trang không hợp lệ");return page*size;}
@@ -53,21 +60,31 @@ class Imports {
         return options.withDefaultUseAi(false);
     }
     private String validateFileName(MultipartFile upload){
-        if(upload==null || upload.isEmpty() || upload.getSize()>8L*1024*1024)throw error(413,"Kích thước tệp không hợp lệ");
         String name=Objects.requireNonNullElse(upload.getOriginalFilename(),"").replace('\\','/');
         name=name.substring(name.lastIndexOf('/')+1);
         if(name.isBlank() || name.length()>200 || name.chars().anyMatch(Character::isISOControl))throw error(400,"Tên tệp không hợp lệ");
         return name;
     }
+    private byte[] readUpload(MultipartFile upload)throws IOException{
+        if(upload==null || upload.isEmpty() || upload.getSize()>maxFileBytes)
+            throw error(413,"Kích thước tệp không hợp lệ");
+        try(var input=upload.getInputStream()){
+            byte[] contents=input.readNBytes(maxFileBytes+1);
+            if(contents.length==0 || contents.length>maxFileBytes)
+                throw error(413,"Kích thước tệp không hợp lệ");
+            return contents;
+        }
+    }
     public ImportInspection inspect(String bearer,UUID p,MultipartFile upload,String optionsJson)throws IOException {
         var actor=remote.actor(bearer,"EMPLOYEE");
         remote.membership(p,actor,bearer);
+        byte[] contents=readUpload(upload);
         String name=validateFileName(upload);
         ImportOptions opts=parseHttpOptions(optionsJson);
         String suffix=name.contains(".")?name.substring(name.lastIndexOf('.')):"";
         Path tmp=Files.createTempFile("ptqd-inspect-",suffix);
         try {
-            Files.write(tmp,upload.getBytes());
+            Files.write(tmp,contents);
             return office.inspect(tmp,name,opts);
         } finally {
             Files.deleteIfExists(tmp);
@@ -80,9 +97,10 @@ class Imports {
     @Transactional(rollbackFor=Exception.class)
     public Map<String,Object> upload(String bearer,UUID p,String k,MultipartFile upload,String optionsJson)throws IOException {
         key(k); var actor=remote.actor(bearer,"EMPLOYEE");remote.membership(p,actor,bearer);
+        byte[] contents=readUpload(upload);
         String name=validateFileName(upload);
         ImportOptions opts=parseHttpOptions(optionsJson);
-        byte[] contents=upload.getBytes();String hash=sha(contents);UUID id=UUID.randomUUID();
+        String hash=sha(contents);UUID id=UUID.randomUUID();
         int inserted=db.update("""
                 insert into import_batch(id,project_id,owner_id,file_ref,file_hash,original_name,upload_key,status)
                 values(?,?,?,?,?,?,?,'QUEUED') on conflict(project_id,owner_id,upload_key) do nothing
@@ -194,6 +212,13 @@ class Imports {
         incoming.fields().forEachRemaining(field->{
             if(!field.getKey().startsWith("_")) next.set(field.getKey(),field.getValue());
         });
+        if(incoming.has("identityKey")){
+            JsonNode supplied=incoming.get("identityKey");
+            String code=supplied.isTextual()?supplied.textValue().strip():null;
+            if(code==null || code.length()>MAX_IDENTITY_KEY_LENGTH || code.chars().anyMatch(Character::isISOControl))
+                throw error(422,"Mã hồ sơ dài tối đa 200 ký tự và không chứa ký tự điều khiển.");
+            next.put("identityKey",code);
+        }
         if(!sourceReviewed && "true".equals(next.path("_aiParsed").asText(""))) next.remove("_aiReviewed");
         ObjectNode cleaned=reconcileEditedDraft(next,sourceReviewed);
         if(db.update("update import_row set draft_data=?::jsonb,validation='[]',edited_by=? where id=? and batch_id=? and not confirmed",jobs.encode(cleaned),batch.ownerId,row,b)==0)
@@ -271,6 +296,24 @@ class Imports {
         "CHAR_MISMATCH", "UNREADABLE", "INVALID_FORMAT", "NOT_FOUND", "NEGATIVE_AREA"
     );
 
+    private static List<Row> identityConflicts(List<Row> rows){
+        var byCode=new LinkedHashMap<String,List<Row>>();
+        for(var row:rows){
+            String code=row.draftData().path("identityKey").asText("").strip();
+            if(!code.isEmpty()) byCode.computeIfAbsent(code,k->new ArrayList<>()).add(row);
+        }
+        var conflicts=new ArrayList<Row>();
+        for(var group:byCode.values()){
+            if(conflictingValues(group,"fullName") || conflictingValues(group,"address")) conflicts.addAll(group);
+        }
+        return conflicts;
+    }
+
+    private static boolean conflictingValues(List<Row> group,String field){
+        return group.stream().map(row->row.draftData().path(field).asText("").strip())
+                .filter(value->!value.isEmpty()).distinct().limit(2).count()>1;
+    }
+
     private List<Map<String,Object>> strictExtractionIssues(Collection<Row> targetRows){
         List<Map<String,Object>> out=new ArrayList<>();
         for(Row r:targetRows){
@@ -294,11 +337,21 @@ class Imports {
         var b=owned(bearer,id,true);revision(b,revision);
         List<Row> unconfirmed=rows(id,0,5000).stream().filter(r->!r.confirmed()).toList();
         JsonNode result=remote.imports(b.projectId,"validate",payload(b,unconfirmed),null,bearer);
-        var strictIssues=strictExtractionIssues(unconfirmed);
-        if(!strictIssues.isEmpty() && result instanceof ObjectNode obj){
+        var localIssues=strictExtractionIssues(unconfirmed);
+        if(result instanceof ObjectNode obj){
             ArrayNode arr=obj.path("issues").isArray()?(ArrayNode)obj.get("issues"):obj.putArray("issues");
+            var reportedConflicts=new HashSet<String>();
+            for(var issue:arr){
+                if("IDENTITY_CONFLICT".equals(issue.path("code").asText()))
+                    reportedConflicts.add(issue.path("rowId").asText());
+            }
+            for(var row:identityConflicts(unconfirmed)){
+                if(!reportedConflicts.contains(row.rowId().toString()))
+                    localIssues.add(Map.of("rowId",row.rowId(),"code","IDENTITY_CONFLICT",
+                            "name",row.draftData().path("fullName").asText("")));
+            }
             var blocked= new HashSet<String>();
-            for(var issue:strictIssues){
+            for(var issue:localIssues){
                 arr.add(jobs.decode(jobs.encode(issue)));
                 blocked.add(issue.get("rowId").toString());
             }
@@ -323,11 +376,14 @@ class Imports {
             return view(b);
         }
         revision(b,revision);
-        var rows=rows(id,0,5000).stream().filter(r->!r.confirmed() && ids.contains(r.rowId())).toList();
+        var unconfirmed=rows(id,0,5000).stream().filter(r->!r.confirmed()).toList();
+        var rows=unconfirmed.stream().filter(r->ids.contains(r.rowId())).toList();
         if(ids.size()!=selected.size() || !rows.stream().map(Row::rowId).collect(java.util.stream.Collectors.toSet()).containsAll(ids))
             throw error(422,"Dòng không thuộc lô hoặc bị trùng");
         if(!strictExtractionIssues(rows).isEmpty())
             throw error(422,"Cần rà soát gợi ý AI và xử lý lỗi trích xuất trước khi xác nhận");
+        if(identityConflicts(unconfirmed).stream().anyMatch(row->ids.contains(row.rowId())))
+            throw error(422,"Thông tin hồ sơ không khớp với mã người dân. Hãy đối chiếu các dòng có cùng mã.");
         
         JsonNode result=remote.imports(b.projectId,"validate",payload(b,rows),null,bearer);
         if(!result.path("issues").isArray() || !result.path("issues").isEmpty())throw error(422,"Cần giải quyết lỗi trước xác nhận");

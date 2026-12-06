@@ -112,20 +112,37 @@
         "x-table": "3.52",
         "x-permission": "DRS identity",
         "x-request": "?asOf",
-        "x-response": "{asOf,items:[{scheduleId,stepNo,scope,employeeId,green,total,target,overdue}]}",
-        "x-errors": "422 chỉ tiêu chưa chốt; 503 nguồn lỗi",
+        "x-response": "{asOf:date-time,items:[{scheduleId:uuid,projectId:uuid,projectName:string,stepNo:integer,scope:string,employeeId:uuid,green:integer,total:integer,target:number,overdue:boolean}]}",
+        "x-errors": "400 thiếu hoặc sai kiểu asOf; 403 caller không phải DRS.",
         "security": [
           {
             "ServiceKey": [],
             "ServiceName": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "{asOf,items:[{scheduleId,stepNo,scope,employeeId,green,total,target,overdue}]}"
+            "description": "{asOf:date-time,items:[{scheduleId:uuid,projectId:uuid,projectName:string,stepNo:integer,scope:string,employeeId:uuid,green:integer,total:integer,target:number,overdue:boolean}]}"
+          },
+          "400": {
+            "description": "Thiếu hoặc sai kiểu asOf"
+          },
+          "403": {
+            "description": "Caller không phải DRS"
           }
-        }
+        },
+        "description": "Chỉ DRS. Mẫu số tại asOf loại hộ RED từ bước từ chối và các bước sau. Bước có mẫu số 0 không tạo cảnh báo."
       }
     },
     "/progress/weekly-snapshot": {
@@ -134,20 +151,58 @@
         "x-table": "3.53",
         "x-permission": "DRS identity",
         "x-request": "?periodStart&periodEnd&cutoff",
-        "x-response": "{asOf,formulaStatus,projects:[{projectId,members,steps,progress,overdue,unfinished}]}",
-        "x-errors": "422 kỳ sai; 503 nguồn lỗi",
+        "x-response": "{asOf:date-time,periodStart:date-time,periodEnd:date-time,formulaVersion:string,projects:[{projectId:uuid,name:string,scheduleId:uuid,members:[{employeeId:uuid,membershipId:uuid}],steps:[{stepNo:integer,green:integer,total:integer,percent:number|null,color:string,overdue:boolean,accessible:boolean,start:date-time,end:date-time}],progress:number|null,citizenCount:integer,totalAreaM2:number,overdue:integer[],unfinished:[{stepNo:integer,remaining:integer}]}]}",
+        "x-errors": "400 thiếu hoặc sai kiểu thời điểm; 403 caller không phải DRS; 422 INVALID_PERIOD.",
         "security": [
           {
             "ServiceKey": [],
             "ServiceName": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "periodStart",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "periodEnd",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cutoff",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "{asOf,formulaStatus,projects:[{projectId,members,steps,progress,overdue,unfinished}]}"
+            "description": "{asOf:date-time,periodStart:date-time,periodEnd:date-time,formulaVersion:string,projects:[{projectId:uuid,name:string,scheduleId:uuid,members:[{employeeId:uuid,membershipId:uuid}],steps:[{stepNo:integer,green:integer,total:integer,percent:number|null,color:string,overdue:boolean,accessible:boolean,start:date-time,end:date-time}],progress:number|null,citizenCount:integer,totalAreaM2:number,overdue:integer[],unfinished:[{stepNo:integer,remaining:integer}]}]}"
+          },
+          "400": {
+            "description": "Thiếu hoặc sai kiểu thời điểm"
+          },
+          "403": {
+            "description": "Caller không phải DRS"
+          },
+          "422": {
+            "description": "INVALID_PERIOD"
           }
-        }
+        },
+        "description": "Chỉ DRS. Đọc lịch, phân công và kết quả tại cutoff. Mẫu số loại hộ RED từ bước từ chối."
       }
     },
     "/employees/{id}/active-work": {

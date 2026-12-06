@@ -100,3 +100,21 @@
 - [ ] Có người review và ghi kết quả. Cập nhật task phụ thuộc và rủi ro nếu có thay đổi được duyệt.
 
 - [x] Bổ sung theo yêu cầu 29/11/2026: danh sách tất cả người dân, thêm/sửa/xóa theo quyền nhân viên phụ trách. Backend Maven package và frontend Vite build thành công. API tại contracts/public/citizens.json. Chưa chạy kiểm thử hoặc UAT theo yêu cầu chỉ viết logic.
+
+## Kiểm tra A1–A3 ngày 06/12/2026
+
+- [x] **A1** · Project Service · `node tests/integration/progress-regressions.mjs A1` bắt lỗi 5 thay vì 8 trên `3ca1083`. Bản sửa qua các ca hai nhân viên, chuyển hộ, một nhân viên, chưa có phân công, lọc dự án và quyền Giám đốc.
+- [x] **A2** · Project Service và kiểm thử giao diện · `node tests/integration/progress-regressions.mjs A2` và `node web/tests/progress-browser.mjs` đạt trên PostgreSQL 18 và Chromium. `3ca1083` bỏ sót hộ RED tại bước 4. Bản sửa đạt tra lý do, lọc RED/GREEN, hành vi bước 5 và quyền chỉ đọc.
+- [x] **A3** · Project Service · Chủ dự án chốt quy tắc trong `ASSUMPTIONS.md`. `node tests/integration/progress-regressions.mjs A3` đạt các ca 6/8, tất cả hộ RED, cảnh báo và snapshot theo cutoff. Flyway nâng V6 lên V7 trên cơ sở dữ liệu thử đã có dữ liệu. Đọc lại báo cáo tuần đã lưu cho kết quả giống nhau trong lần kiểm tra DRS local.
+
+## Kiểm tra B1–B4 ngày 06/12/2026
+
+- [x] **B1** · Web · `node web/tests/acceptance-b1-b4.mjs` đạt trên Chromium với 22 hồ sơ. Lưu ở trang 2 giữ bộ lọc và hiện dữ liệu mới. Danh sách Giám đốc giữ trang cuối khi còn một hồ sơ, tự lùi khi trang trống và về trang 1 khi đổi bộ lọc.
+- [x] **B2** · DRS và Web · `node tests/integration/import-acceptance.mjs` và `node web/tests/acceptance-b1-b4.mjs` đạt ca sửa mã bản nháp, giữ nguồn, validate, xác nhận, xung đột mã, revision cũ và lỗi lưu tạm thời.
+- [x] **B3** · DRS và proxy · Bộ `import-acceptance.mjs` qua Gateway và proxy local đạt giới hạn tệp/multipart/giải nén, dọn tệp khi từ chối, và quyền xem/sửa/kiểm tra/xác nhận theo chủ lô.
+- [x] **B4** · Kiểm thử local · Dữ liệu giả hai nhân viên, 3 + 5 hộ, có lịch đã duyệt. Chromium đối chiếu số hộ từng nhân viên với tổng 8 từ API. Giám đốc đọc lý do từ chối ở bước 4. Kiểm tra lỗi đăng nhập, lỗi nhập, quyền chỉ đọc và revision cũ. `node tests/integration/smoke.mjs` đạt 9/9 kịch bản Gateway.
+
+## Kiểm tra C1–C2 ngày 06/12/2026
+
+- [x] **C1** · Project Service và Web · `statistics-regressions.mjs` chạy qua Gateway trên PostgreSQL local với 10 dự án và hai nhân viên mỗi dự án. Với 10 dự án, thống kê nhân viên giảm từ 21 xuống 1 request, trung vị của 5 lần đo sau khởi động từ 67 ms xuống 22 ms. Mốc 1 dự án trên bản cũ là 3 request và 34 ms. Trang thống kê dự án trả nguyên số hộ, diện tích và xếp hạng. Số lệnh truy vấn JDBC theo mã giảm từ 22 xuống 4 với 10 dự án. API danh sách lịch trả `projectName` trực tiếp. Đã kiểm tra bộ lọc, trang rỗng, ngày sai, kích thước trang sai và hồi quy A1–A3.
+- [x] **C2** · Web và hợp đồng API · `WorkflowSteps` dùng lớp Liquid Glass hiện có và dùng chung cho Giám đốc và Nhân viên. Đã đối chiếu hợp đồng Project/DRS với Gateway, controller và các ca kiểm thử. Maven verify đạt 25 test, web test đạt 6 test và Vite build thành công. `progress-browser.mjs` đạt trên Chromium ở hai vai trò, xác nhận điều hướng bước 4/5, kết quả RED/GREEN, ghi lý do và quyền chỉ đọc của Giám đốc. Bằng chứng kỹ thuật local. Nghiệm thu chính thức vẫn theo T27.

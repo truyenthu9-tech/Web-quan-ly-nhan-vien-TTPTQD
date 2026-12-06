@@ -1,20 +1,33 @@
 export const config = { api: { bodyParser: false } };
 
+const publicRoutes = new Set(['auth', 'accounts', 'projects', 'schedules', 'statistics', 'imports', 'notifications', 'reports']);
+const defaultRequestLimit = 9 * 1024 * 1024;
+
 export default async function handler(request, response) {
-  const backend = process.env.BACKEND_URL;
-  if (!backend) {
+  let backend;
+  try {
+    backend = new URL(process.env.BACKEND_URL);
+    if (!['http:', 'https:'].includes(backend.protocol) || backend.username || backend.password) throw new Error();
+  } catch {
     response.status(503).json({ message: 'Backend chưa được cấu hình.' });
     return;
   }
 
   const incoming = new URL(request.url, 'http://localhost');
-  const path = incoming.searchParams.get('path');
-  if (!path) {
-    response.status(400).json({ message: 'Thiếu đường dẫn API.' });
+  const [path, duplicate] = incoming.searchParams.getAll('path');
+  if (duplicate !== undefined || !path || !/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path)
+      || !publicRoutes.has(path.split('/')[0])) {
+    response.status(400).json({ message: 'Đường dẫn API không hợp lệ.' });
     return;
   }
   incoming.searchParams.delete('path');
-  const target = new URL('/api/v1/' + path + incoming.search, backend);
+  const pathname = '/api/v1/' + path;
+  const target = new URL(pathname, backend);
+  if (target.origin !== backend.origin || target.pathname !== pathname) {
+    response.status(400).json({ message: 'Đường dẫn API không hợp lệ.' });
+    return;
+  }
+  target.search = incoming.search;
   const headers = new Headers();
   for (const name of ['authorization', 'content-type', 'idempotency-key', 'x-request-id']) {
     const value = request.headers[name];
@@ -23,9 +36,27 @@ export default async function handler(request, response) {
   headers.set('ngrok-skip-browser-warning', 'true');
 
   try {
-    const body = ['GET', 'HEAD'].includes(request.method)
-      ? undefined
-      : Buffer.concat(await Array.fromAsync(request));
+    let body;
+    if (!['GET', 'HEAD'].includes(request.method)) {
+      const configuredLimit = Number(process.env.PROXY_MAX_REQUEST_BYTES);
+      const limit = Number.isSafeInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : defaultRequestLimit;
+      const tooLarge = () => response.status(413).json({ message: 'Kích thước yêu cầu vượt giới hạn.' });
+      if (Number(request.headers['content-length']) > limit) {
+        tooLarge();
+        return;
+      }
+      const chunks = [];
+      let length = 0;
+      for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+        length += chunk.length;
+        if (length > limit) {
+          tooLarge();
+          return;
+        }
+        chunks.push(chunk);
+      }
+      body = Buffer.concat(chunks, length);
+    }
     const result = await fetch(target, { method: request.method, headers, body, redirect: 'manual' });
     response.status(result.status);
     for (const name of ['content-type', 'x-request-id']) {

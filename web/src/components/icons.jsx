@@ -16,6 +16,7 @@ const paths = {
   logout:'M10 17l5-5-5-5m5 5H3m11-8h6v16h-6',
   plus:'M12 5v14M5 12h14',
   search:'M15.5 15.5 21 21M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
+  refresh:'M20 4v5h-5M4 20v-5h5M20 9a8 8 0 0 0-13.7-3L4 8m16 8-2.3 2A8 8 0 0 1 4 15',
   check:'m5 12 4 4L19 6',
   alert:'M12 8v4m0 4h.01M22 20H2L12 3l10 17Z',
   file:'M13 3H5v18h14V9l-6-6Zm0 0v6h6M8 13h8m-8 4h8',

@@ -51,7 +51,12 @@ class Schedules {
     @GetMapping("/schedules")
     Map<String,Object> pending(@RequestParam(defaultValue="SUBMITTED") String status,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
         Actor.current().requireRole("DIRECTOR");
-        return s.page("SELECT id AS \"scheduleId\",project_id AS \"projectId\",revision,scope_key AS scope,status,version,submitted_at AS \"submittedAt\" FROM schedule WHERE status=? ORDER BY submitted_at,id",page,size,status);
+        return s.page("""
+            SELECT sc.id AS "scheduleId",sc.project_id AS "projectId",p.name AS "projectName",sc.revision,
+                   sc.scope_key AS scope,sc.status,sc.version,sc.submitted_at AS "submittedAt"
+            FROM schedule sc JOIN project p ON p.id=sc.project_id
+            WHERE sc.status=? ORDER BY sc.submitted_at,sc.id
+            """,page,size,status);
     }
     @GetMapping("/schedules/{id}")
     Map<String,Object> details(@PathVariable UUID id) {
