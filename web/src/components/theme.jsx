@@ -71,12 +71,7 @@ export function useTheme() {
 }
 
 export function WallpaperBackdrop() {
-  return <div className="wall" aria-hidden="true">
-    <div className="wall-orb wall-orb--1" />
-    <div className="wall-orb wall-orb--2" />
-    <div className="wall-orb wall-orb--3" />
-    <div className="wall-orb wall-orb--4" />
-  </div>;
+  return <div className="wall" aria-hidden="true" />;
 }
 
 export function ThemeCustomizer() {

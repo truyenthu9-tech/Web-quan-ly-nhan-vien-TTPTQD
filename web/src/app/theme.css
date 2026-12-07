@@ -225,6 +225,7 @@
   :root[data-motion="off"] *::before,
   :root[data-motion="off"] *::after {
     animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
 }
@@ -236,65 +237,13 @@
     z-index: -1;
     overflow: hidden;
     pointer-events: none;
-    background: linear-gradient(160deg, var(--base1), var(--base2));
+    background:
+      radial-gradient(circle 70vmax at 18% 16%, color-mix(in srgb, var(--c1) 72%, transparent), transparent 68%),
+      radial-gradient(circle 58vmax at 86% 18%, color-mix(in srgb, var(--c2) 72%, transparent), transparent 68%),
+      radial-gradient(circle 64vmax at 56% 90%, color-mix(in srgb, var(--c3) 72%, transparent), transparent 68%),
+      radial-gradient(circle 52vmax at 90% 84%, color-mix(in srgb, var(--c4) 72%, transparent), transparent 68%),
+      linear-gradient(160deg, var(--base1), var(--base2));
     transition: background 0.5s ease;
-  }
-
-  .wall-orb {
-    position: absolute;
-    border-radius: 50%;
-    filter: blur(80px);
-    opacity: 0.72;
-    will-change: transform;
-  }
-
-  .wall-orb--1 {
-    width: 70vmax;
-    height: 70vmax;
-    top: -24vmax;
-    left: -14vmax;
-    background: radial-gradient(circle, var(--c1), transparent 68%);
-    animation: orbFloat1 22s ease-in-out infinite alternate;
-  }
-
-  .wall-orb--2 {
-    width: 58vmax;
-    height: 58vmax;
-    top: -12vmax;
-    right: -16vmax;
-    background: radial-gradient(circle, var(--c2), transparent 68%);
-    animation: orbFloat2 26s ease-in-out infinite alternate;
-  }
-
-  .wall-orb--3 {
-    width: 64vmax;
-    height: 64vmax;
-    bottom: -26vmax;
-    left: 18vmax;
-    background: radial-gradient(circle, var(--c3), transparent 68%);
-    animation: orbFloat3 28s ease-in-out infinite alternate;
-  }
-
-  .wall-orb--4 {
-    width: 52vmax;
-    height: 52vmax;
-    bottom: -14vmax;
-    right: -10vmax;
-    background: radial-gradient(circle, var(--c4), transparent 68%);
-    animation: orbFloat1 24s ease-in-out infinite alternate-reverse;
-  }
-
-  @keyframes orbFloat1 {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to { transform: translate3d(4vw, 3vh, 0) scale(1.06); }
-  }
-  @keyframes orbFloat2 {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to { transform: translate3d(-4vw, 4vh, 0) scale(1.08); }
-  }
-  @keyframes orbFloat3 {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to { transform: translate3d(3vw, -4vh, 0) scale(1.05); }
   }
 }
 

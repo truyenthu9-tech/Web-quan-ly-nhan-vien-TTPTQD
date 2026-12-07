@@ -29,7 +29,10 @@ export function Notices() {
                 <div className="inline"><small>{dateTime(item.createdAt)}</small><Badge tone={item.readAt ? 'neutral' : 'info'}>{item.readAt ? 'Đã đọc' : 'Chưa đọc'}</Badge></div>
               </div>
               {!item.readAt && <ActionForm label="Đánh dấu đã đọc" variant="secondary" run={async () => {
-                await api('/notifications/' + item.id + '/read', { method: 'PATCH', body: { read: true } }); reload(); return false;
+                await api('/notifications/' + item.id + '/read', { method: 'PATCH', body: { read: true } });
+                reload();
+                window.dispatchEvent(new Event('ptqd:notifications-changed'));
+                return false;
               }} />}
             </article>;
           })}</div>}

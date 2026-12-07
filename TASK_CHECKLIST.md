@@ -53,6 +53,7 @@
 - [x] **T23** Cảnh báo quá hạn · Phụ trách: Project + DRS (đề xuất) · Hoàn thành MVP local · smoke cảnh báo dưới chỉ tiêu 100% sau hạn.
 - [x] **T24** Snapshot và báo cáo thứ Năm · Phụ trách: Project + DRS (đề xuất) · Hoàn thành MVP local · ReportsTest và smoke chốt snapshot đúng lịch sử.
 - [x] **T25** Xem thông báo và báo cáo · Phụ trách: DRS + React (đề xuất) · Hoàn thành MVP local · smoke quyền đọc và đánh dấu đã đọc, browser mở báo cáo.
+- [x] **T25 bổ sung 07/12/2026** · Phụ trách: React · Review: đối chiếu quyền API thông báo cho Giám đốc và Nhân viên, xác nhận cập nhật badge sau thao tác đọc. Vite build và 6 kiểm thử web đạt; triển khai bản build lên Redmi Note 11, Nginx trả HTTP 200 cho trang và hai asset mới, SHA-256 `index.html` khớp. Chưa kiểm tra thao tác trực tiếp bằng tài khoản Giám đốc trên điện thoại.
 - [x] **G5** Số liệu đối soát được, cảnh báo và báo cáo có khóa chống trùng, thông báo đúng người, quy tắc kỳ và cutoff đã xác nhận.
 
 ## Phase 6 — Nghiệm thu và bàn giao
@@ -118,3 +119,5 @@
 
 - [x] **C1** · Project Service và Web · `statistics-regressions.mjs` chạy qua Gateway trên PostgreSQL local với 10 dự án và hai nhân viên mỗi dự án. Với 10 dự án, thống kê nhân viên giảm từ 21 xuống 1 request, trung vị của 5 lần đo sau khởi động từ 67 ms xuống 22 ms. Mốc 1 dự án trên bản cũ là 3 request và 34 ms. Trang thống kê dự án trả nguyên số hộ, diện tích và xếp hạng. Số lệnh truy vấn JDBC theo mã giảm từ 22 xuống 4 với 10 dự án. API danh sách lịch trả `projectName` trực tiếp. Đã kiểm tra bộ lọc, trang rỗng, ngày sai, kích thước trang sai và hồi quy A1–A3.
 - [x] **C2** · Web và hợp đồng API · `WorkflowSteps` dùng lớp Liquid Glass hiện có và dùng chung cho Giám đốc và Nhân viên. Đã đối chiếu hợp đồng Project/DRS với Gateway, controller và các ca kiểm thử. Maven verify đạt 25 test, web test đạt 6 test và Vite build thành công. `progress-browser.mjs` đạt trên Chromium ở hai vai trò, xác nhận điều hướng bước 4/5, kết quả RED/GREEN, ghi lý do và quyền chỉ đọc của Giám đốc. Bằng chứng kỹ thuật local. Nghiệm thu chính thức vẫn theo T27.
+
+- [x] **T23/T25 Zalo 08/12/2026** · Phụ trách: Codex theo ủy quyền chủ dự án · getMe và webhook chính thức đạt; chủ dự án xác nhận nhận tin trực tiếp và tin tự động. Fixture ZALO_VERIFY_226232cc40 có Bước 04 đạt 12/20, qua 3 chu kỳ OVERDUE chỉ có một thông báo cho giamdoc và một delivery SENT, attempts=1. Giao diện public hiển thị cảnh báo và badge Giám đốc. Đã dọn tài khoản, phiên, dự án, hồ sơ, kết quả và thông báo/outbox giả. Kiểm thử DRS gồm retry, UNKNOWN, persistence, giờ trưa và webhook đạt. Giờ gửi mới 12:00 hằng ngày chỉ cảnh báo chưa gửi, start date 08/12/2026. Nghiệm thu tổng thể theo T27.

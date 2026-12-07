@@ -85,7 +85,7 @@ function NavLinks({ items, page, unreadCount = 0, onNavigate }) {
 function Workspace({ user, rememberLogout }) {
   const [now, setNow] = useState(() => new Date());
   const [unreadCount, setUnreadCount] = useState(0);
-  const hasNotices = user.role === 'EMPLOYEE';
+  const hasNotices = user.role === 'EMPLOYEE' || user.role === 'DIRECTOR';
   const refreshUnread = useCallback(() => {
     if (!hasNotices) return;
     api('/notifications?unread=true&size=1')

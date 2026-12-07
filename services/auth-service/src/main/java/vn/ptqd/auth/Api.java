@@ -50,6 +50,10 @@ class Api {
         return Map.of("accountId",actor.accountId(),"role",actor.role(),"active",true,"sessionValid",true);
     }
     @GetMapping("/internal/v1/accounts/directors") List<Map<String,Object>> directors(){return db.queryForList("select id from account where role='DIRECTOR' and active order by id");}
+    @GetMapping("/internal/v1/accounts/employee-names")
+    List<Map<String,Object>> employeeNames(@RequestParam UUID id){
+        return db.queryForList("select id,full_name as \"fullName\" from account where id=? and role='EMPLOYEE'",id);
+    }
     @GetMapping("/api/v1/accounts") Map<String,Object> list(@AuthenticationPrincipal Sessions.Actor actor,@RequestParam(required=false) String role,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="fullName") String sort){
         
         return accounts.list(actor,role,page,size,search,sort);

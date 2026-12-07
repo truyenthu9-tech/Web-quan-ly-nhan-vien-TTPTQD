@@ -37,3 +37,11 @@
 ## Quản lý người dân thủ công ngày 29/11/2026
 - API danh sách, thêm có khóa idempotency, sửa và xóa có version/phân quyền người phụ trách. Migration V4 bổ sung hồ sơ riêng theo dự án; màn hình 12 bước và chuyển giao đọc cùng thông tin hiệu lực. Xóa giữ lịch sử phân công và kết quả.
 - Giao diện thêm tìm kiếm, form nhập họ tên/mã/địa chỉ và xác nhận xóa. Không chạy bộ kiểm thử theo yêu cầu người dùng. Chưa nghiệm thu thao tác trên trình duyệt.
+
+## Kênh Zalo ngày 08/12/2026
+
+- Đã triển khai outbox bền vững trong DRS, bổ sung tên nhân viên qua Auth nội bộ và hạn bước từ Project. Giữ token/Chat ID ngoài repository. PC tắt gửi thật, chỉ Redmi bật.
+- Webhook qua Cloudflare hiện tại đã qua setWebhook, getWebhookInfo và testWebhook. Chủ dự án xác nhận nhận tin thử và tin tự động. Ngrok thử kích hoạt đã được hoàn nguyên, website tiếp tục qua Cloudflare.
+- Ca giả lập bước 4, 12/20 hồ sơ đạt 60%: UI public hiển thị, ba chu kỳ scheduler có đúng một delivery SENT với một lượt gửi. Dữ liệu giả đã dọn theo UUID và mã riêng.
+- Theo yêu cầu sau kiểm thử, Zalo gom cảnh báo mới/chưa gửi vào 12:00 Asia/Ho_Chi_Minh từ 08/12/2026. Các cảnh báo sau 12h xếp trưa hôm sau. UNKNOWN được giữ để đối soát, không tự gửi lại.
+- Hai Bot ID do trang quản lý và getMe cung cấp vẫn khác nhau. Cả SDK và hai hostname API trả cùng account_name; webhook và tin gửi đã được xác minh thực tế. Chưa có căn cứ chính thức giải thích quan hệ hai ID.

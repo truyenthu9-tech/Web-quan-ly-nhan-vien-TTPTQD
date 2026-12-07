@@ -14,10 +14,11 @@ import static vn.ptqd.drs.Remote.error;
 @Service
 class Reports {
     final Jobs jobs;final Remote remote;final JdbcTemplate db;
+    private final ZaloDelivery zalo;
     final ZoneId zone; final LocalTime cutoffTime; final int periodDays;
-    Reports(Jobs jobs,JdbcTemplate db,Remote remote,@Value("${DRS_REPORT_ZONE:Asia/Ho_Chi_Minh}") String zone,
+    Reports(Jobs jobs,JdbcTemplate db,Remote remote,ZaloDelivery zalo,@Value("${DRS_REPORT_ZONE:Asia/Ho_Chi_Minh}") String zone,
             @Value("${DRS_REPORT_CUTOFF:17:00}") String cutoff,@Value("${DRS_REPORT_PERIOD_DAYS:7}") int days){
-        this.jobs=jobs;this.db=db;this.remote=remote;this.zone=ZoneId.of(zone);cutoffTime=LocalTime.parse(cutoff);periodDays=days;
+        this.jobs=jobs;this.db=db;this.remote=remote;this.zalo=zalo;this.zone=ZoneId.of(zone);cutoffTime=LocalTime.parse(cutoff);periodDays=days;
         if(days<=0 || days>31)throw new IllegalArgumentException("Invalid report period");
     }
     UUID director(String bearer){return remote.actor(bearer,"DIRECTOR");}
@@ -58,7 +59,11 @@ class Reports {
     @Transactional
     public void tick(){
         var now=Instant.now();var instant=now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
-        jobs.add("overdue/"+instant,"OVERDUE",Map.of("asOf",instant.toString()));
+        var lastScan=db.queryForObject("select max((payload->>'asOf')::timestamptz) from job where job_type='OVERDUE'",java.sql.Timestamp.class);
+        var scan=lastScan==null?instant:lastScan.toInstant().plusSeconds(60);
+        // Bound catch-up work per tick while preserving each missed snapshot after downtime.
+        for(int count=0;count<120 && !scan.isAfter(instant);count++,scan=scan.plusSeconds(60))
+            jobs.add("overdue/"+scan,"OVERDUE",Map.of("asOf",scan.toString()));
         var cutoff=latestCutoff(now.atZone(zone),cutoffTime);
         var previous=db.queryForObject("select max((payload->>'cutoff')::timestamptz) from job where job_type='WEEKLY'",java.sql.Timestamp.class);
         var start=previous==null?cutoff:previous.toInstant().atZone(zone).plusWeeks(1).with(cutoffTime);
@@ -98,20 +103,25 @@ class Reports {
         var page=remote.progress("/internal/v1/progress/overdue?asOf="+asOf);
         if(!page.path("items").isArray())throw new IllegalStateException("Invalid overdue source");
         var events=new LinkedHashMap<String,JsonNode>();
+        var names=new HashMap<String,String>();
         for(var item:page.path("items")){
             if(!item.path("overdue").asBoolean() || item.path("total").asLong()<=0)continue;
             for(String field:List.of("scheduleId","stepNo","scope","employeeId"))if(!item.hasNonNull(field))throw new IllegalStateException("Missing event identity");
             String key="overdue/"+item.path("scheduleId").asText()+"/"+item.path("stepNo").asInt()+"/"+item.get("scope")+"/"+item.path("employeeId").asText();
+            if(zalo.enabled()) ((com.fasterxml.jackson.databind.node.ObjectNode)item).put("employeeName",
+                    names.computeIfAbsent(item.path("employeeId").asText(),remote::employeeName));
             events.put(key,item);
         }
         var recipients=events.isEmpty()?List.<UUID>of():directors();
         return ()->{for(var entry:events.entrySet())for(var user:recipients)notice(user,entry.getKey(),"OVERDUE",null,entry.getValue());};
     }
     private void notice(UUID user,String key,String type,UUID report,Object payload){
-        db.update("""
+        var ids=db.query("""
                 insert into notification(id,recipient_id,notification_key,type,report_id,payload,delivery_status)
                 values(?,?,?,?,?,?::jsonb,'DELIVERED') on conflict(recipient_id,notification_key) do nothing
-                """,UUID.randomUUID(),user,key,type,report,jobs.encode(payload));
+                returning id
+                """,(rs,i)->rs.getObject(1,UUID.class),UUID.randomUUID(),user,key,type,report,jobs.encode(payload));
+        if("OVERDUE".equals(type)) for(var id:ids) zalo.enqueue(id,user);
     }
     Map<String,Object> page(UUID user,boolean notices,boolean unread,int page,int size,LocalDate from,LocalDate to){
         int offset=Imports.offset(page,size);

@@ -66,6 +66,7 @@ class Security {
             .authorizeHttpRequests(r->r.requestMatchers("/actuator/health","/api/v1/auth/login","/api/v1/auth/refresh").permitAll()
                 .requestMatchers("/internal/v1/auth/verify").hasAnyAuthority("SVC_gateway","SVC_project","SVC_drs")
                 .requestMatchers("/internal/v1/accounts/directors").hasAuthority("SVC_drs")
+                .requestMatchers("/internal/v1/accounts/employee-names").hasAuthority("SVC_drs")
                 .requestMatchers("/api/v1/auth/logout","/api/v1/accounts/me","/api/v1/accounts/me/password").authenticated()
                 .requestMatchers("/api/v1/accounts/employees").hasAnyAuthority("EMPLOYEE","DIRECTOR")
                 .requestMatchers("/api/v1/accounts","/api/v1/accounts/**").hasAnyAuthority("DIRECTOR","ADMIN").anyRequest().denyAll())

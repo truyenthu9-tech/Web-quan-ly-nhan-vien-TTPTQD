@@ -200,7 +200,7 @@ class Progress {
         String boundary=inclusive?"<":"<=";
         var events=store.db.queryForList(AT_CUTOFF+"""
             SELECT s.id AS "scheduleId", s.project_id AS "projectId",p.name AS "projectName",w.step_no AS "stepNo",
-                   m.employee_id AS "employeeId",s.scope_key AS scope,
+                   m.employee_id AS "employeeId",s.scope_key AS scope,w.ends_at AS "deadline",
                    count(a.project_citizen_id) FILTER (WHERE NOT EXISTS(SELECT 1 FROM outcomes rej WHERE rej.project_citizen_id=a.project_citizen_id AND rej.step_no<=w.step_no AND rej.status='RED')) AS total,
                    count(*) FILTER(WHERE o.status='GREEN' AND NOT EXISTS(SELECT 1 FROM outcomes rej WHERE rej.project_citizen_id=a.project_citizen_id AND rej.step_no<=w.step_no AND rej.status='RED')) AS green,true AS overdue
             FROM schedule s JOIN project p ON p.id=s.project_id JOIN step_window w ON w.schedule_id=s.id
@@ -208,7 +208,7 @@ class Progress {
             LEFT JOIN outcomes o ON o.project_citizen_id=a.project_citizen_id AND o.step_no=w.step_no
             WHERE s.approved_at<=b.cutoff AND (s.superseded_at IS NULL OR s.superseded_at>b.cutoff)
               AND w.ends_at %s b.cutoff
-            GROUP BY s.id,p.name,w.step_no,m.employee_id
+            GROUP BY s.id,p.name,w.step_no,w.ends_at,m.employee_id
             HAVING count(*) FILTER(WHERE o.status='GREEN' AND NOT EXISTS(SELECT 1 FROM outcomes rej WHERE rej.project_citizen_id=a.project_citizen_id AND rej.step_no<=w.step_no AND rej.status='RED'))*100.0
                  < count(a.project_citizen_id) FILTER(WHERE NOT EXISTS(SELECT 1 FROM outcomes rej WHERE rej.project_citizen_id=a.project_citizen_id AND rej.step_no<=w.step_no AND rej.status='RED'))*?
             ORDER BY s.id,w.step_no,m.employee_id

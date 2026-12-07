@@ -57,5 +57,11 @@ class Remote {
         return Objects.requireNonNull(project.get().uri(path).retrieve().body(JsonNode.class));
     }
     JsonNode directors() { return auth.get().uri("/internal/v1/accounts/directors").retrieve().body(JsonNode.class); }
+    String employeeName(String id) {
+        var rows=auth.get().uri("/internal/v1/accounts/employee-names?id={id}",id).retrieve().body(JsonNode.class);
+        if(rows==null || rows.size()!=1 || rows.get(0).path("fullName").asText().isBlank())
+            throw new IllegalStateException("Missing employee name");
+        return rows.get(0).path("fullName").asText();
+    }
     static ResponseStatusException error(int status,String message) {return new ResponseStatusException(HttpStatus.valueOf(status),message);}
 }

@@ -50,7 +50,10 @@ class Jobs {
                 select id,payload::text,job_type,attempts from job where status='RUNNING' and lease_until<=now() and attempts>=?
                 limit 8 for update skip locked
                 """,(r,i)->new Claim(r.getObject(1,UUID.class),null,r.getString(3),decode(r.getString(2)),r.getInt(4)),maxAttempts);
-        for(var c:expired){db.update("update job set status='FAILED',last_error='LEASE_EXHAUSTED',lease_owner=null,lease_until=null where id=?",c.id);batchError(c,"LEASE_EXHAUSTED",false);}
+        for(var c:expired){
+            if("OVERDUE".equals(c.type())) db.update("update job set status='RETRY',attempts=0,next_run_at=now()+interval '5 minutes',lease_owner=null,lease_until=null where id=?",c.id);
+            else {db.update("update job set status='FAILED',last_error='LEASE_EXHAUSTED',lease_owner=null,lease_until=null where id=?",c.id);batchError(c,"LEASE_EXHAUSTED",false);}
+        }
         UUID lease=UUID.randomUUID();
         return db.query("""
                 with candidate as (
@@ -70,12 +73,13 @@ class Jobs {
     }
     @Transactional
     public void fail(Claim c,String reason,boolean retryable,boolean review){
-        boolean retry=retryable && c.attempt<maxAttempts;
+        boolean persistent="OVERDUE".equals(c.type()) && retryable;
+        boolean retry=retryable && (persistent || c.attempt<maxAttempts);
         int changed=db.update("""
                 update job set status=?,last_error=?,lease_until=null,lease_owner=null,
-                next_run_at=now()+interval '1 second'*?*attempts*attempts,updated_at=now()
+                next_run_at=now()+interval '1 second'*?*attempts*attempts,attempts=case when ? then 0 else attempts end,updated_at=now()
                 where id=? and lease_owner=? and status='RUNNING' and lease_until>now()
-                """,retry?"RETRY":"FAILED",reason,backoffSeconds,c.id,c.lease);
+                """,retry?"RETRY":"FAILED",reason,backoffSeconds,persistent && c.attempt>=maxAttempts,c.id,c.lease);
         if(changed==1 && !retry)batchError(c,reason,review);
     }
     private void batchError(Claim c,String reason,boolean review){

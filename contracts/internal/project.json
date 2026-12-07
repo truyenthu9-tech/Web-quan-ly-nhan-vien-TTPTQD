@@ -112,7 +112,7 @@
         "x-table": "3.52",
         "x-permission": "DRS identity",
         "x-request": "?asOf",
-        "x-response": "{asOf:date-time,items:[{scheduleId:uuid,projectId:uuid,projectName:string,stepNo:integer,scope:string,employeeId:uuid,green:integer,total:integer,target:number,overdue:boolean}]}",
+        "x-response": "{asOf:date-time,items:[{scheduleId:uuid,projectId:uuid,projectName:string,stepNo:integer,scope:string,employeeId:uuid,deadline:date-time,green:integer,total:integer,target:number,overdue:boolean}]}",
         "x-errors": "400 thiếu hoặc sai kiểu asOf; 403 caller không phải DRS.",
         "security": [
           {
@@ -133,7 +133,7 @@
         ],
         "responses": {
           "200": {
-            "description": "{asOf:date-time,items:[{scheduleId:uuid,projectId:uuid,projectName:string,stepNo:integer,scope:string,employeeId:uuid,green:integer,total:integer,target:number,overdue:boolean}]}"
+            "description": "{asOf:date-time,items:[{scheduleId:uuid,projectId:uuid,projectName:string,stepNo:integer,scope:string,employeeId:uuid,deadline:date-time,green:integer,total:integer,target:number,overdue:boolean}]}"
           },
           "400": {
             "description": "Thiếu hoặc sai kiểu asOf"
